@@ -38,6 +38,7 @@ class SelectionViewModel(
 
     fun onToggle(id: WishId) {
         _uiState.update { state ->
+            if (state.isSelectionFixed) return@update state
             val selected = if (id in state.selectedIds) state.selectedIds - id else state.selectedIds + id
             state.copy(selectedIds = selected)
         }
@@ -45,6 +46,7 @@ class SelectionViewModel(
 
     fun onToggleAll() {
         _uiState.update { state ->
+            if (state.isSelectionFixed) return@update state
             val selected = if (state.isAllSelected) emptySet() else state.wishes.mapTo(mutableSetOf()) { it.wish.id }
             state.copy(selectedIds = selected)
         }
@@ -85,5 +87,8 @@ data class SelectionUiState(
 
     val isAllSelected: Boolean get() = wishes.isNotEmpty() && selectedCount == wishes.size
 
-    val canCreate: Boolean get() = selectedCount == BingoCard.SLOT_COUNT && !isCreating && !isCreated
+    /** The list still takes taps while the screen leaves, so the count has to hold until it is gone. */
+    val isSelectionFixed: Boolean get() = isCreating || isCreated
+
+    val canCreate: Boolean get() = selectedCount == BingoCard.SLOT_COUNT && !isSelectionFixed
 }
