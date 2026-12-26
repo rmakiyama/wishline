@@ -141,8 +141,8 @@ private fun HomeScreen(
         }
         // The next card is always the last page.
         val pageCount by rememberUpdatedState(uiState.cards.size + 1)
-        // Not saved as an index: cards can close while HOME is off screen, and the index would
-        // then point at a different card.
+        // Not saved as an index: cards can come and go while HOME is off screen, and the index
+        // would then point at a different page.
         val pagerState = remember { PagerState(currentPage = uiState.positionPage) { pageCount } }
 
         LaunchedEffect(pagerState) {

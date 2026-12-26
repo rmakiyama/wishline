@@ -264,10 +264,7 @@ data class HomeUiState(
      */
     val isLoaded: Boolean get() = cardsLoaded && wishesLoaded && positionLoaded
 
-    /**
-     * The page [position] is on. A card can close while the carousel is off screen, and then it
-     * starts from the first page.
-     */
+    /** The page [position] is on, or the first page once its card is no longer open. */
     val positionPage: Int
         get() = when (position) {
             is HomePosition.Card -> cards.indexOfFirst { it.id == position.id }.coerceAtLeast(0)
