@@ -56,6 +56,9 @@ class SQLDelightWishRepository(
         withContext(Dispatchers.IO) {
             val changedAt = status.at.toEpochMilliseconds()
             database.transaction {
+                check(slotQueries.countMarkedClosedSlotsForWish(id.value).executeAsOne() == 0L) {
+                    "A wish marked on a closed card cannot change status"
+                }
                 val openCardId = slotQueries.selectOpenCardIdForWish(id.value).executeAsOneOrNull()
                 statusChangeQueries.insert(
                     id = newEventId(),
