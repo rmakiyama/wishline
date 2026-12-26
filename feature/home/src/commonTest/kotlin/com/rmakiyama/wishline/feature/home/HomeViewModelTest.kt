@@ -354,6 +354,30 @@ class HomeViewModelTest {
     }
 
     @Test
+    fun `given a card is being created, when its wishes leave the list before it appears, then the next card keeps them`() = runTest(dispatcher) {
+        val waiting = unassigned(25)
+        unassigned.value = waiting
+        val vm = viewModel()
+        vm.onCreateCard()
+
+        unassigned.value = emptyList()
+
+        vm.uiState.value.nextCard.wishes shouldBe waiting
+    }
+
+    @Test
+    fun `given a card is being created, when it appears, then the next card is empty`() = runTest(dispatcher) {
+        unassigned.value = unassigned(25)
+        val vm = viewModel()
+        vm.onCreateCard()
+        unassigned.value = emptyList()
+
+        openCards.value = listOf(card("card-1"))
+
+        vm.uiState.value.nextCard shouldBe NextCardUiState()
+    }
+
+    @Test
     fun `given cards on the first emission, then none of them is to be shown as new`() = runTest(dispatcher) {
         openCards.value = listOf(card("c1"))
         val vm = viewModel()
@@ -402,6 +426,30 @@ class HomeViewModelTest {
 
         vm.uiState.value.nextCard.isCreating.shouldBeFalse()
         vm.uiState.value.createdCardId.shouldBeNull()
+    }
+
+    @Test
+    fun `given creation failed, when a wish is added, then the next card shows it`() = runTest(dispatcher) {
+        everySuspend { createCard.invoke(any()) } throws IllegalStateException("already on an open card")
+        unassigned.value = unassigned(25)
+        val vm = viewModel()
+        vm.onCreateCard()
+
+        unassigned.value = unassigned(26)
+
+        vm.uiState.value.nextCard.wishes shouldBe unassigned(26)
+    }
+
+    @Test
+    fun `given a card is made from the next card, when the next card empties, then its wishes are kept in order`() = runTest(dispatcher) {
+        unassigned.value = unassigned(25).reversed()
+        val vm = viewModel()
+        vm.onCreateCard()
+
+        unassigned.value = emptyList()
+        openCards.value = listOf(card("card-1"))
+
+        vm.uiState.value.filledCard?.wishes shouldBe unassigned(25).reversed()
     }
 
     @Test

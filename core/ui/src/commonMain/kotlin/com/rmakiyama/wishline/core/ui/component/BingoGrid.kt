@@ -52,13 +52,15 @@ data class BingoCell(
 
 /**
  * A 5×5 bingo grid. [cells] are in row-major order and [completedLines] list the positions of each
- * completed line; a capsule is drawn under those cells.
+ * completed line; a capsule is drawn under those cells. [cellModifier] goes around a whole cell, so
+ * a caller can move it.
  */
 @Composable
 fun BingoGrid(
     cells: List<BingoCell>,
     completedLines: List<List<Int>>,
     modifier: Modifier = Modifier,
+    cellModifier: (position: Int) -> Modifier = { Modifier },
     onCellClick: ((position: Int) -> Unit)? = null,
 ) {
     require(cells.size == SIZE * SIZE) { "A bingo grid takes ${SIZE * SIZE} cells, was ${cells.size}" }
@@ -78,7 +80,7 @@ fun BingoGrid(
                         val position = row * SIZE + column
                         BingoCellView(
                             cell = cells[position],
-                            modifier = Modifier.size(cellSize),
+                            modifier = cellModifier(position).size(cellSize),
                             onClick = onCellClick?.let { { it(position) } },
                         )
                     }
