@@ -7,6 +7,7 @@
     <string name="card_default_label">#%1$d</string>
     <string name="card_flip">裏返す</string>
     <string name="card_row_someday">またいつか</string>
+    <string name="card_cell_done_in_line">叶えた、ビンゴ</string>
     <string name="card_label_title">ラベル</string>
     <string name="card_label_placeholder">空なら %1$s</string>
     <string name="card_label_save">保存</string>
