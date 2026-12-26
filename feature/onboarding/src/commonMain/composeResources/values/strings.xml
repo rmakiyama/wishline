@@ -8,6 +8,7 @@
     <string name="onboarding_page3_body">1つでも書けば、はじめられる。</string>
     <string name="onboarding_input_placeholder">例：京都ひとり旅</string>
     <string name="onboarding_add">追加</string>
+    <string name="onboarding_remove">「%1$s」を削除</string>
     <string name="onboarding_next">次へ</string>
     <string name="onboarding_start">はじめる</string>
     <string name="onboarding_later">あとで</string>

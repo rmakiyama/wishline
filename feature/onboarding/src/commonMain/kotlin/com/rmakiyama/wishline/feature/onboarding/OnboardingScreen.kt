@@ -22,6 +22,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledIconButton
@@ -49,6 +50,7 @@ import androidx.compose.ui.graphics.vector.PathBuilder
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rmakiyama.wishline.core.ui.component.WlTextField
 import com.rmakiyama.wishline.designsystem.theme.WlTheme
@@ -161,10 +163,15 @@ private fun ConceptPage(
                 illustration()
             }
             Spacer(Modifier.height(40.dp))
+            // The line breaks are part of the copy: shrink rather than wrap a line once more.
+            val headlineStyle = WlTheme.typography.displaySmall
             Text(
                 text = headline,
-                style = WlTheme.typography.displaySmall,
+                // In em, so that the lines close up as the text shrinks.
+                style = headlineStyle.copy(lineHeight = (headlineStyle.lineHeight.value / headlineStyle.fontSize.value).em),
                 color = WlTheme.colorScheme.onSurface,
+                autoSize = TextAutoSize.StepBased(maxFontSize = headlineStyle.fontSize),
+                maxLines = headline.lines().size,
             )
             Spacer(Modifier.height(spacing.s + spacing.xs))
             Text(
@@ -267,7 +274,7 @@ private fun PendingWishRow(title: String, onRemove: () -> Unit) {
         IconButton(onClick = onRemove) {
             Icon(
                 CloseIcon,
-                contentDescription = null,
+                contentDescription = stringResource(Res.string.onboarding_remove, title),
                 tint = WlTheme.colorScheme.onSurfaceVariant,
             )
         }
@@ -352,9 +359,16 @@ private fun NotesIllustration() {
         stringResource(Res.string.onboarding_sample_3),
     )
     Box(modifier = Modifier.fillMaxSize()) {
-        NoteCard(samples[0], rotation = -6f, x = 12.dp, y = 30.dp, color = WlTheme.colorScheme.surfaceContainerLowest)
-        NoteCard(samples[1], rotation = 4f, x = 92.dp, y = 100.dp, color = WlTheme.extendedColors.fill)
-        NoteCard(samples[2], rotation = -3f, x = 32.dp, y = 180.dp, color = WlTheme.colorScheme.surfaceContainerLowest)
+        NoteCard(samples[0], rotation = -6f, x = 12.dp, y = 30.dp)
+        NoteCard(
+            samples[1],
+            rotation = 4f,
+            x = 92.dp,
+            y = 100.dp,
+            color = WlTheme.extendedColors.fill,
+            contentColor = WlTheme.extendedColors.onFill,
+        )
+        NoteCard(samples[2], rotation = -3f, x = 32.dp, y = 180.dp)
         Box(
             modifier = Modifier
                 .align(Alignment.TopEnd)
@@ -370,7 +384,14 @@ private fun NotesIllustration() {
 }
 
 @Composable
-private fun NoteCard(text: String, rotation: Float, x: Dp, y: Dp, color: Color) {
+private fun NoteCard(
+    text: String,
+    rotation: Float,
+    x: Dp,
+    y: Dp,
+    color: Color = WlTheme.colorScheme.surfaceContainerLowest,
+    contentColor: Color = WlTheme.colorScheme.onSurface,
+) {
     Box(
         modifier = Modifier
             .offset(x = x, y = y)
@@ -385,7 +406,7 @@ private fun NoteCard(text: String, rotation: Float, x: Dp, y: Dp, color: Color) 
         Text(
             text = text,
             style = WlTheme.typography.titleMedium,
-            color = WlTheme.colorScheme.onSurface,
+            color = contentColor,
         )
     }
 }

@@ -34,6 +34,8 @@ import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
@@ -44,7 +46,13 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
+import com.rmakiyama.wishline.core.ui.Res
+import com.rmakiyama.wishline.core.ui.card_cell_done_in_line
+import com.rmakiyama.wishline.core.ui.wish_sheet_status_done
+import com.rmakiyama.wishline.core.ui.wish_sheet_status_planned
+import com.rmakiyama.wishline.core.ui.wish_sheet_status_someday
 import com.rmakiyama.wishline.designsystem.theme.WlTheme
+import org.jetbrains.compose.resources.stringResource
 import kotlin.time.Instant
 
 private const val SIZE = 5
@@ -107,6 +115,7 @@ fun BingoGrid(
                         val position = row * SIZE + column
                         BingoCellView(
                             cell = cells[position],
+                            inLine = completedLines.any { position in it },
                             modifier = cellModifier(position).size(cellSize),
                             onClick = onCellClick?.let { { it(position) } },
                         )
@@ -189,6 +198,7 @@ private data class CellShape(val corner: CornerSize, val roundness: Float) : Sha
 @Composable
 private fun BingoCellView(
     cell: BingoCell,
+    inLine: Boolean,
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
 ) {
@@ -216,8 +226,16 @@ private fun BingoCellView(
     )
     val shape = CellShape(corner = WlTheme.shapes.medium.topStart, roundness = roundness)
     val dashColor = colors.outlineVariant
+    val stateText = stringResource(
+        when (cell.state) {
+            BingoCellState.Unmarked -> Res.string.wish_sheet_status_planned
+            is BingoCellState.Marked -> if (inLine) Res.string.card_cell_done_in_line else Res.string.wish_sheet_status_done
+            BingoCellState.Someday -> Res.string.wish_sheet_status_someday
+        },
+    )
     Box(
         modifier = modifier
+            .semantics(mergeDescendants = true) { stateDescription = stateText }
             .clip(shape)
             .background(background)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
