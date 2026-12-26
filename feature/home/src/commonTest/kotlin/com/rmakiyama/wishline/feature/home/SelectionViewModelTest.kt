@@ -212,6 +212,53 @@ class SelectionViewModelTest {
     }
 
     @Test
+    fun `given a card has been created, when a selected wish is toggled, then the count stays`() = runTest(dispatcher) {
+        val vm = viewModel()
+        select(vm, 25)
+        vm.onCreate()
+
+        vm.onToggle(WishId("w0"))
+
+        vm.uiState.value.selectedCount shouldBe 25
+    }
+
+    @Test
+    fun `given a card has been created, when all are toggled, then the count stays`() = runTest(dispatcher) {
+        val vm = viewModel()
+        select(vm, 25)
+        vm.onCreate()
+
+        vm.onToggleAll()
+
+        vm.uiState.value.selectedCount shouldBe 25
+    }
+
+    @Test
+    fun `given a card is being created, when a selected wish is toggled, then the count stays`() = runTest(dispatcher) {
+        val pending = CompletableDeferred<BingoCardId>()
+        everySuspend { createCard.invoke(any()) } calls { pending.await() }
+        val vm = viewModel()
+        select(vm, 25)
+        vm.onCreate()
+
+        vm.onToggle(WishId("w0"))
+
+        vm.uiState.value.selectedCount shouldBe 25
+    }
+
+    @Test
+    fun `given creation failed, when a selected wish is toggled, then it is no longer selected`() = runTest(dispatcher) {
+        everySuspend { createCard.invoke(any()) } throws IllegalStateException("disk full")
+        val vm = viewModel()
+        select(vm, 25)
+        vm.onCreate()
+
+        vm.onToggle(WishId("w0"))
+
+        vm.uiState.value.selectedCount shouldBe 24
+    }
+
+    @Test
     fun `given creation fails, when a card is created, then the screen stays to try again`() = runTest(dispatcher) {
         everySuspend { createCard.invoke(any()) } throws IllegalStateException("disk full")
         val vm = viewModel()
