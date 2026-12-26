@@ -49,6 +49,8 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
@@ -189,13 +191,15 @@ internal fun BingoOverlay(
         // Clear of the new line: the title is as tall as two rows of the card. A phone on its side has
         // no room above or below the card's cells, only next to them.
         val isLineAtTop = bingo.lines.all { line -> line.positions.all { it / BingoLine.SIZE < 2 } }
-        val isBesideCells = maxWidth > maxHeight * 2.4f
-        val center = maxWidth * if (isBesideCells) 0.75f else 0.5f
+        val isBesideCells = maxWidth > maxHeight * 2.2f
+        // Halfway between the cells, which take up about half of the height, and the edge of the screen.
+        val center = if (isBesideCells) maxWidth * 0.75f + maxHeight * 0.12f else maxWidth / 2
         val top = maxHeight * if (isBesideCells) 0.3f else if (isLineAtTop) 0.52f else 0.22f
-        val titleSize = minOf(maxWidth * TITLE_WIDTH_RATIO, maxHeight * 0.25f)
+        val room = minOf(center, maxWidth - center) * 2 - 16.dp
+        val titleSize = minOf(maxWidth * TITLE_WIDTH_RATIO, maxHeight * 0.25f, room / TITLE_WIDTH_EMS)
         Column(
             modifier = Modifier
-                .placeTilted(center, top)
+                .placeTilted(center, top, room)
                 .then(celebration.titleModifier)
                 .padding(ShadowReach),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -210,6 +214,7 @@ internal fun BingoOverlay(
                 color = WlTheme.extendedColors.line,
                 fontSize = 16.sp,
                 fontWeight = FontWeight.Black,
+                textAlign = TextAlign.Center,
             )
         }
         Spacer(
@@ -224,9 +229,9 @@ internal fun BingoOverlay(
  * With its top at [top], or as far above that as it takes for the lower corner of the tilt to fit. The
  * [ShadowReach] around the content does not count.
  */
-private fun Modifier.placeTilted(center: Dp, top: Dp): Modifier = layout { measurable, constraints ->
+private fun Modifier.placeTilted(center: Dp, top: Dp, maxWidth: Dp): Modifier = layout { measurable, constraints ->
     val reach = ShadowReach.roundToPx()
-    val placeable = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0).offset(reach * 2, reach * 2))
+    val placeable = measurable.measure(Constraints(maxWidth = maxWidth.roundToPx(), maxHeight = constraints.maxHeight).offset(reach * 2, reach * 2))
     val width = placeable.width - reach * 2
     val height = placeable.height - reach * 2
     val tilt = abs(TITLE_TILT) * PI.toFloat() / 180f
@@ -276,6 +281,9 @@ private fun BingoTitle(size: Dp) {
 }
 
 private const val TITLE_WIDTH_RATIO = 88f / 390f
+
+/** How wide the title is for its size, tilt included, in the widest of the system fonts. */
+private const val TITLE_WIDTH_EMS = 3.8f
 
 @Composable
 private fun bingoMessage(bingo: Bingo): String {
