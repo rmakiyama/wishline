@@ -86,7 +86,7 @@ private fun WishlineNavGraph(startRoute: Route) {
                         if (backStack.lastOrNull() == HomeRoute) backStack.add(ArchiveDetailRoute(id.value))
                     },
                 )
-                // HOME stays below, so leaving lands on it; a new card scrolls into view there.
+                // HOME stays below, so leaving lands on it.
                 selectionEntry(
                     onFinished = {
                         if (backStack.lastOrNull() == SelectionRoute) backStack.removeLastOrNull()

@@ -27,11 +27,13 @@ import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metrox.viewmodel.ViewModelKey
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -57,9 +59,10 @@ class HomeViewModel(
     private val _uiState = MutableStateFlow(HomeUiState())
     val uiState: StateFlow<HomeUiState> = _uiState.asStateFlow()
 
+    private var observingWishes: Job = observeUnassignedWishes()
+
     init {
         observeOpenCards()
-        observeUnassignedWishes()
         keepPosition()
     }
 
@@ -84,11 +87,9 @@ class HomeViewModel(
         }
     }
 
-    private fun observeUnassignedWishes() {
-        viewModelScope.launch {
-            getUnassignedWishesStream().collect { wishes ->
-                _uiState.update { it.copy(nextCard = it.nextCard.copy(wishes = wishes), wishesLoaded = true) }
-            }
+    private fun observeUnassignedWishes(): Job = viewModelScope.launch {
+        getUnassignedWishesStream().collect { wishes ->
+            _uiState.update { it.copy(nextCard = it.nextCard.copy(wishes = wishes), wishesLoaded = true) }
         }
     }
 
@@ -126,20 +127,28 @@ class HomeViewModel(
     fun onCreateCard() {
         val nextCard = _uiState.value.nextCard
         if (nextCard.readiness != NextCardReadiness.Ready || nextCard.isCreating) return
-        _uiState.update { it.copy(nextCard = it.nextCard.copy(isCreating = true)) }
+        // The new card takes its wishes off the list, which would empty the next card before the new
+        // one is there to be shown instead.
+        observingWishes.cancel()
+        _uiState.update {
+            val filledCard = it.nextCard.copy(isCreating = true)
+            it.copy(nextCard = filledCard, filledCard = filledCard)
+        }
         viewModelScope.launch {
             try {
-                createBingoCardUseCase(nextCard.wishes.map { it.wish })
+                val id = createBingoCardUseCase(nextCard.wishes.map { it.wish })
+                _uiState.first { state -> state.cards.any { it.id == id } }
             } catch (e: Exception) {
                 // The next card stays as it was, so the user can simply try again.
             } finally {
+                observingWishes = observeUnassignedWishes()
                 _uiState.update { it.copy(nextCard = it.nextCard.copy(isCreating = false)) }
             }
         }
     }
 
     fun onCreatedCardShown() {
-        _uiState.update { it.copy(createdCardId = null) }
+        _uiState.update { it.copy(createdCardId = null, filledCard = null) }
     }
 
     fun onPositionChange(position: HomePosition) {
@@ -260,10 +269,12 @@ data class HomeUiState(
     val cards: List<BingoCard> = emptyList(),
     val nextCard: NextCardUiState = NextCardUiState(),
     /**
-     * Set when a card appears in the stream, so the screen can move to it. A card only appears by
+     * Set when a card appears in the stream, so the screen can shuffle it in. A card only appears by
      * being created, whether here or on the selection screen.
      */
     val createdCardId: BingoCardId? = null,
+    /** The next card as it was when a card was last made from it, for that card to turn over from. */
+    val filledCard: NextCardUiState? = null,
     /** Where the carousel last rested. Null when it never has, so there is nowhere to return to. */
     val position: HomePosition? = null,
     /**

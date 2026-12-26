@@ -20,6 +20,7 @@ import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -28,7 +29,12 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rmakiyama.wishline.core.ui.component.EditLabelDialog
 import com.rmakiyama.wishline.core.ui.component.WishSheet
@@ -41,10 +47,8 @@ import com.rmakiyama.wishline.domain.HomePosition
 import com.rmakiyama.wishline.domain.Wish
 import com.rmakiyama.wishline.domain.WishStatus
 import dev.zacsweers.metrox.viewmodel.metroViewModel
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 
@@ -167,23 +171,33 @@ private fun HomeScreen(
             snapshotFlow { pagerState.settledPosition() }.filterNotNull().collect(onPositionChange)
         }
 
-        LaunchedEffect(uiState.createdCardId, uiState.cards) {
-            val index = uiState.cards.indexOfFirst { it.id == uiState.createdCardId }
-            if (index >= 0) {
-                try {
-                    pagerState.animateScrollToPage(index)
-                } catch (_: CancellationException) {
-                    // Still active means a finger stopped the scroll, and the user stays where they
-                    // stopped. Otherwise the scroll is owed again.
-                    currentCoroutineContext().ensureActive()
-                }
-                onCreatedCardShown()
-            }
+        val createdPage = uiState.cards.indexOfFirst { it.id == uiState.createdCardId }
+        val shuffle = remember(uiState.createdCardId) { if (createdPage >= 0) CardShuffle() else null }
+        val focusManager = LocalFocusManager.current
+        val lifecycle = LocalLifecycleOwner.current.lifecycle
+
+        // The new card takes the next card's place without a scroll, so that the card seen turning
+        // over is the one just filled. An effect that launches would let the old page draw once.
+        DisposableEffect(shuffle) {
+            if (shuffle != null) pagerState.requestScrollToPage(createdPage)
+            onDispose {}
+        }
+        LaunchedEffect(shuffle) {
+            if (shuffle == null) return@LaunchedEffect
+            focusManager.clearFocus()
+            // Not resumed until the selection screen has finished leaving.
+            lifecycle.currentStateFlow.first { it.isAtLeast(Lifecycle.State.RESUMED) }
+            // The turn starts only once both sides of the card are on screen, or the frames spent on
+            // getting them there would be missing from it.
+            snapshotFlow { pagerState.settledPosition() }.first { it == uiState.createdCardId?.let(HomePosition::Card) }
+            shuffle.play()
+            onCreatedCardShown()
         }
 
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .then(if (shuffle != null) Modifier.ignoreTouches() else Modifier)
                 .padding(paddingValues)
                 .imePadding()
                 .padding(top = WlTheme.spacing.s, bottom = WlTheme.spacing.m),
@@ -196,18 +210,31 @@ private fun HomeScreen(
                     .weight(1f),
                 contentPadding = PaddingValues(horizontal = WlTheme.spacing.l),
                 pageSpacing = WlTheme.spacing.s + WlTheme.spacing.xs,
+                userScrollEnabled = shuffle == null,
                 key = { page -> uiState.cards.getOrNull(page)?.id?.value ?: NEXT_CARD_KEY },
             ) { page ->
                 val card = uiState.cards.getOrNull(page)
                 if (card != null) {
-                    BingoCardPage(
-                        card = card,
-                        isFlipped = card.id in uiState.flippedCardIds,
-                        onFlip = { onFlipCard(card.id) },
-                        onSlotClick = { slot -> onWishClick(slot.wish, WishPlace.Card(card.id, card.number)) },
-                        onCloseClick = { onCloseCardClick(card.id) },
-                        onEditLabelClick = { onEditLabelClick(card.id) },
-                    )
+                    val cardShuffle = shuffle?.takeIf { card.id == uiState.createdCardId }
+                    Box {
+                        BingoCardPage(
+                            card = card,
+                            isFlipped = card.id in uiState.flippedCardIds,
+                            onFlip = { onFlipCard(card.id) },
+                            onSlotClick = { slot -> onWishClick(slot.wish, WishPlace.Card(card.id, card.number)) },
+                            onCloseClick = { onCloseCardClick(card.id) },
+                            onEditLabelClick = { onEditLabelClick(card.id) },
+                            modifier = cardShuffle?.frontModifier ?: Modifier,
+                            cellModifier = cardShuffle?.let { it::cellModifier } ?: { Modifier },
+                        )
+                        if (cardShuffle != null) {
+                            ShuffledCardBack(
+                                card = card,
+                                filledCard = uiState.filledCard,
+                                modifier = cardShuffle.backModifier,
+                            )
+                        }
+                    }
                 } else {
                     NextCardPage(
                         uiState = uiState.nextCard,
@@ -225,6 +252,14 @@ private fun HomeScreen(
 }
 
 private const val NEXT_CARD_KEY = "next-card"
+
+private fun Modifier.ignoreTouches(): Modifier = pointerInput(Unit) {
+    awaitPointerEventScope {
+        while (true) {
+            awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
+        }
+    }
+}
 
 /**
  * Read from the page's key rather than its index, because the pager moves its index to follow a

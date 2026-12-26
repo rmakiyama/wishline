@@ -46,11 +46,13 @@ internal fun BingoCardPage(
     onSlotClick: (BingoSlot) -> Unit,
     onCloseClick: () -> Unit,
     onEditLabelClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    cellModifier: (position: Int) -> Modifier = { Modifier },
 ) {
     // Sorted so that index equals position: the grid's lines and cell taps both address cells by position.
     val slots = remember(card) { card.slots.sortedBy { it.position } }
     val cells = remember(slots) { slots.map(BingoSlot::toCell) }
-    CardFrame(modifier = Modifier.fillMaxSize()) {
+    CardFrame(modifier = modifier.fillMaxSize()) {
         CardHeader(
             card = card,
             onFlip = onFlip,
@@ -78,6 +80,7 @@ internal fun BingoCardPage(
                     cells = cells,
                     completedLines = completedLines,
                     modifier = Modifier.aspectRatio(1f),
+                    cellModifier = cellModifier,
                     onCellClick = { position -> onSlotClick(slots[position]) },
                 )
             }

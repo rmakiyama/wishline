@@ -39,9 +39,10 @@ internal fun NextCardPage(
     onCreateCard: () -> Unit,
     onSelectClick: () -> Unit,
     onWishClick: (UnassignedWish) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val spacing = WlTheme.spacing
-    CardFrame(modifier = Modifier.fillMaxSize()) {
+    CardFrame(modifier = modifier.fillMaxSize()) {
         Header(uiState = uiState, onCreateCard = onCreateCard, onSelectClick = onSelectClick)
         // Newest at the bottom, right above the input, and the list hugs the input when short.
         val listState = rememberLazyListState()
