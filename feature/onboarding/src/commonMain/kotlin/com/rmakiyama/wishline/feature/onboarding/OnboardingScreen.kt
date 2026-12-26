@@ -411,28 +411,39 @@ private fun NoteCard(
     }
 }
 
-/** A 5×5 card with a few fulfilled cells and one completed line wrapped in a capsule. */
+/** A 5×5 card with a few fulfilled cells and its completed lines wrapped in capsules. */
 @Composable
 private fun CardIllustration() {
     val fulfilled = setOf(0, 5, 10, 15, 20, 16, 17, 18, 19, 2, 8, 24)
     val cell = 40.dp
     val gap = 6.dp
+    val overhang = 5.dp
     Box(
         modifier = Modifier
             .clip(WlTheme.shapes.extraLarge)
             .background(WlTheme.colorScheme.surfaceContainerLow)
-            .padding(20.dp),
+            .padding(20.dp - overhang),
     ) {
-        // Capsule behind the first column.
+        // Capsules behind the first column and the fourth row.
         Box(
             modifier = Modifier
-                .offset(x = -5.dp, y = -5.dp)
-                .width(cell + 10.dp)
-                .height(cell * 5 + gap * 4 + 10.dp)
+                .width(cell + overhang * 2)
+                .height(cell * 5 + gap * 4 + overhang * 2)
                 .clip(CircleShape)
                 .background(WlTheme.extendedColors.line),
         )
-        Column(verticalArrangement = Arrangement.spacedBy(gap)) {
+        Box(
+            modifier = Modifier
+                .offset(y = (cell + gap) * 3)
+                .width(cell * 5 + gap * 4 + overhang * 2)
+                .height(cell + overhang * 2)
+                .clip(CircleShape)
+                .background(WlTheme.extendedColors.line),
+        )
+        Column(
+            modifier = Modifier.padding(overhang),
+            verticalArrangement = Arrangement.spacedBy(gap),
+        ) {
             repeat(5) { row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
                     repeat(5) { col ->
