@@ -30,18 +30,18 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rmakiyama.wishline.core.ui.component.BingoLineLook
+import com.rmakiyama.wishline.core.ui.component.CardClosing
 import com.rmakiyama.wishline.core.ui.component.EditLabelDialog
 import com.rmakiyama.wishline.core.ui.component.WishSheet
 import com.rmakiyama.wishline.core.ui.component.WishSheetPlace
 import com.rmakiyama.wishline.core.ui.component.WishSheetStatus
+import com.rmakiyama.wishline.core.ui.component.inert
 import com.rmakiyama.wishline.designsystem.component.WlAppBar
 import com.rmakiyama.wishline.designsystem.theme.WlTheme
 import com.rmakiyama.wishline.domain.BingoCardId
@@ -65,9 +65,14 @@ fun HomeScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(uiState.cardToArchive) {
-        val id = uiState.cardToArchive ?: return@LaunchedEffect
+    val closing = remember(uiState.cardToArchive) {
+        uiState.cardToArchive?.let { id -> CardClosing(uiState.card(id)?.markedPositions.orEmpty()) }
+    }
+    LaunchedEffect(closing) {
+        val id = uiState.cardToArchive
+        if (id == null || closing == null) return@LaunchedEffect
         lifecycle.awaitResumed()
+        closing.play()
         onCardClosed(id)
         // The card stays on its page until the archive covers it. Waiting to be resumed again is for
         // going back before that, which leaves HOME on screen all along.
@@ -96,6 +101,7 @@ fun HomeScreen(
         HomeScreen(
             uiState = uiState,
             celebration = celebration,
+            closing = closing,
             onInputChange = viewModel::onInputChange,
             onAddWish = viewModel::onAddWish,
             onCreateCard = viewModel::onCreateCard,
@@ -167,6 +173,7 @@ fun HomeScreen(
 private fun HomeScreen(
     uiState: HomeUiState,
     celebration: BingoCelebration?,
+    closing: CardClosing?,
     onInputChange: (String) -> Unit,
     onAddWish: () -> Unit,
     onCreateCard: () -> Unit,
@@ -235,7 +242,7 @@ private fun HomeScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .then(if (isShowingEffect) Modifier.ignoreTouches() else Modifier)
+                .then(if (isShowingEffect) Modifier.inert() else Modifier)
                 .padding(paddingValues)
                 .imePadding()
                 .padding(top = WlTheme.spacing.s, bottom = WlTheme.spacing.m),
@@ -255,6 +262,7 @@ private fun HomeScreen(
                 if (card != null) {
                     val cardShuffle = shuffle?.takeIf { card.id == uiState.createdCardId }
                     val cardCelebration = celebration?.takeIf { card.id == uiState.bingo?.card?.id }
+                    val cardClosing = closing?.takeIf { card.id == uiState.cardToArchive }
                     Box {
                         BingoCardPage(
                             card = card,
@@ -263,9 +271,10 @@ private fun HomeScreen(
                             onSlotClick = { slot -> onWishClick(slot.wish, WishPlace.Card(card.id, card.number)) },
                             onCloseClick = { onCloseCardClick(card.id) },
                             onEditLabelClick = { onEditLabelClick(card.id) },
-                            modifier = cardShuffle?.frontModifier ?: Modifier,
+                            modifier = cardShuffle?.frontModifier ?: cardClosing?.cardModifier ?: Modifier,
                             cellModifier = cardShuffle?.let { it::cellModifier }
                                 ?: cardCelebration?.let { it::cellModifier }
+                                ?: cardClosing?.let { it::cellModifier }
                                 ?: { Modifier },
                             lineLook = cardCelebration?.let { it::lineLook } ?: { BingoLineLook() },
                         )
@@ -297,14 +306,6 @@ private const val NEXT_CARD_KEY = "next-card"
 
 private suspend fun Lifecycle.awaitResumed() {
     currentStateFlow.first { it.isAtLeast(Lifecycle.State.RESUMED) }
-}
-
-private fun Modifier.ignoreTouches(): Modifier = pointerInput(Unit) {
-    awaitPointerEventScope {
-        while (true) {
-            awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
-        }
-    }
 }
 
 /**

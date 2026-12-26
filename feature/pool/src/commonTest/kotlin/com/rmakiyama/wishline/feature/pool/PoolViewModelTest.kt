@@ -1,6 +1,7 @@
 package com.rmakiyama.wishline.feature.pool
 
 import com.rmakiyama.wishline.core.ui.component.WishAction
+import com.rmakiyama.wishline.domain.BingoCard
 import com.rmakiyama.wishline.domain.BingoCardId
 import com.rmakiyama.wishline.domain.PooledWish
 import com.rmakiyama.wishline.domain.Wish
@@ -9,6 +10,7 @@ import com.rmakiyama.wishline.domain.WishStatus
 import com.rmakiyama.wishline.usecase.AddWishUseCase
 import com.rmakiyama.wishline.usecase.ChangeWishTitleUseCase
 import com.rmakiyama.wishline.usecase.DeleteWishUseCase
+import com.rmakiyama.wishline.usecase.GetClosedBingoCardsStreamUseCase
 import com.rmakiyama.wishline.usecase.GetPooledWishesStreamUseCase
 import com.rmakiyama.wishline.usecase.MarkWishDoneUseCase
 import com.rmakiyama.wishline.usecase.MarkWishSomedayUseCase
@@ -36,6 +38,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -57,6 +60,9 @@ class PoolViewModelTest {
     )
     private val getPooledWishes = mock<GetPooledWishesStreamUseCase> {
         every { invoke() } returns pooled
+    }
+    private val getClosedCards = mock<GetClosedBingoCardsStreamUseCase> {
+        every { invoke() } returns flowOf(listOf(closedCard("c0"), closedCard("c1")))
     }
     private val addWish = mock<AddWishUseCase> {
         everySuspend { invoke(any<String>()) } returns Unit
@@ -237,7 +243,7 @@ class PoolViewModelTest {
 
         vm.onWishAction(WishAction.Achieve)
 
-        vm.uiState.value.closedCardId shouldBe BingoCardId("c1")
+        vm.uiState.value.closedCard shouldBe closedCard("c1")
     }
 
     @Test
@@ -248,7 +254,7 @@ class PoolViewModelTest {
 
         vm.onClosedCardShown()
 
-        vm.uiState.value.closedCardId.shouldBeNull()
+        vm.uiState.value.closedCard.shouldBeNull()
     }
 
     @Test
@@ -337,6 +343,7 @@ class PoolViewModelTest {
 
     private fun viewModel() = PoolViewModel(
         getPooledWishesStream = getPooledWishes,
+        getClosedBingoCardsStream = getClosedCards,
         addWishUseCase = addWish,
         changeWishTitleUseCase = changeTitle,
         markWishDoneUseCase = markDone,
@@ -360,6 +367,15 @@ class PoolViewModelTest {
         vm.onFilterSelect(filter)
         return vm.uiState.value.visibleWishes.map { it.wish.id.value }
     }
+
+    private fun closedCard(id: String) = BingoCard(
+        id = BingoCardId(id),
+        number = 1,
+        label = null,
+        createdAt = at(1),
+        closedAt = at(2),
+        slots = emptyList(),
+    )
 
     private fun pooled(
         id: String,

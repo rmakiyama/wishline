@@ -40,10 +40,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rmakiyama.wishline.core.ui.component.WishSheet
 import com.rmakiyama.wishline.core.ui.component.WishSheetPlace
 import com.rmakiyama.wishline.core.ui.component.WishSheetStatus
+import com.rmakiyama.wishline.core.ui.component.inert
 import com.rmakiyama.wishline.core.ui.icon.WlIcons
 import com.rmakiyama.wishline.core.ui.text.toMonthDayText
 import com.rmakiyama.wishline.designsystem.component.WlAppBar
@@ -53,6 +56,7 @@ import com.rmakiyama.wishline.domain.PooledWish
 import com.rmakiyama.wishline.domain.WishId
 import com.rmakiyama.wishline.domain.WishStatus
 import dev.zacsweers.metrox.viewmodel.metroViewModel
+import kotlinx.coroutines.flow.first
 import org.jetbrains.compose.resources.stringResource
 
 /** The button and the gap on both sides of it, so the last row can scroll clear of it. */
@@ -66,20 +70,31 @@ fun PoolScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
-    LaunchedEffect(uiState.closedCardId) {
-        uiState.closedCardId?.let {
-            onCardClosed(it)
-            viewModel.onClosedCardShown()
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    Box(modifier) {
+        PoolScreen(
+            uiState = uiState,
+            onFilterSelect = viewModel::onFilterSelect,
+            onWishClick = viewModel::onWishClick,
+            onAddClick = viewModel::onAddClick,
+            modifier = if (uiState.closedCard != null) Modifier.inert() else Modifier,
+        )
+        uiState.closedCard?.let { card ->
+            ClosedCardOverlay(
+                card = card,
+                onFinished = {
+                    onCardClosed(card.id)
+                    // Covers the list until the archive does, or until the user has gone back before that.
+                    try {
+                        lifecycle.currentStateFlow.first { !it.isAtLeast(Lifecycle.State.RESUMED) }
+                        lifecycle.currentStateFlow.first { it.isAtLeast(Lifecycle.State.RESUMED) }
+                    } finally {
+                        viewModel.onClosedCardShown()
+                    }
+                },
+            )
         }
     }
-
-    PoolScreen(
-        uiState = uiState,
-        onFilterSelect = viewModel::onFilterSelect,
-        onWishClick = viewModel::onWishClick,
-        onAddClick = viewModel::onAddClick,
-        modifier = modifier,
-    )
 
     uiState.wishSheet?.let { sheet ->
         WishSheet(
