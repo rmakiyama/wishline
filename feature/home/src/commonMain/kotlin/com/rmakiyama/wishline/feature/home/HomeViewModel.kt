@@ -6,6 +6,7 @@ import com.rmakiyama.wishline.core.ui.component.CARD_LABEL_MAX_LENGTH
 import com.rmakiyama.wishline.core.ui.component.WishAction
 import com.rmakiyama.wishline.domain.BingoCard
 import com.rmakiyama.wishline.domain.BingoCardId
+import com.rmakiyama.wishline.domain.HomePosition
 import com.rmakiyama.wishline.domain.UnassignedWish
 import com.rmakiyama.wishline.domain.Wish
 import com.rmakiyama.wishline.domain.WishStatus
@@ -15,11 +16,13 @@ import com.rmakiyama.wishline.usecase.ChangeWishTitleUseCase
 import com.rmakiyama.wishline.usecase.CloseBingoCardUseCase
 import com.rmakiyama.wishline.usecase.CreateBingoCardUseCase
 import com.rmakiyama.wishline.usecase.DeleteWishUseCase
+import com.rmakiyama.wishline.usecase.GetLastHomePositionUseCase
 import com.rmakiyama.wishline.usecase.GetOpenBingoCardsStreamUseCase
 import com.rmakiyama.wishline.usecase.GetUnassignedWishesStreamUseCase
 import com.rmakiyama.wishline.usecase.MarkWishDoneUseCase
 import com.rmakiyama.wishline.usecase.MarkWishSomedayUseCase
 import com.rmakiyama.wishline.usecase.RestoreWishUseCase
+import com.rmakiyama.wishline.usecase.SaveHomePositionUseCase
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metro.Inject
@@ -27,6 +30,9 @@ import dev.zacsweers.metrox.viewmodel.ViewModelKey
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -45,6 +51,8 @@ class HomeViewModel(
     private val deleteWishUseCase: DeleteWishUseCase,
     private val closeBingoCardUseCase: CloseBingoCardUseCase,
     private val changeBingoCardLabelUseCase: ChangeBingoCardLabelUseCase,
+    private val getLastHomePositionUseCase: GetLastHomePositionUseCase,
+    private val saveHomePositionUseCase: SaveHomePositionUseCase,
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(HomeUiState())
     val uiState: StateFlow<HomeUiState> = _uiState.asStateFlow()
@@ -52,6 +60,7 @@ class HomeViewModel(
     init {
         observeOpenCards()
         observeUnassignedWishes()
+        keepPosition()
     }
 
     private fun observeOpenCards() {
@@ -65,6 +74,7 @@ class HomeViewModel(
                     state.copy(
                         cards = cards,
                         createdCardId = created?.id ?: state.createdCardId,
+                        position = state.positionAmong(cards),
                         // A card can close while its dialog is up, and then there is nothing left to act on.
                         cardDialog = state.cardDialog?.takeIf { dialog -> cards.any { it.id == dialog.cardId } },
                         cardsLoaded = true,
@@ -79,6 +89,22 @@ class HomeViewModel(
             getUnassignedWishesStream().collect { wishes ->
                 _uiState.update { it.copy(nextCard = it.nextCard.copy(wishes = wishes), wishesLoaded = true) }
             }
+        }
+    }
+
+    private fun keepPosition() {
+        viewModelScope.launch {
+            val last = getLastHomePositionUseCase()
+            _uiState.update { it.copy(position = last, positionLoaded = true) }
+            // Saved one at a time, so an earlier position can never land on top of a later one.
+            // Creating a card stores that card as the position, so nothing is saved until it has been
+            // shown, and then even a position that never changed here is saved again.
+            _uiState.map { it.position to it.createdCardId }.distinctUntilChanged().drop(1)
+                .collect { (position, createdCardId) ->
+                    if (position != null && createdCardId == null) {
+                        runCatching { saveHomePositionUseCase(position) }
+                    }
+                }
         }
     }
 
@@ -114,6 +140,10 @@ class HomeViewModel(
 
     fun onCreatedCardShown() {
         _uiState.update { it.copy(createdCardId = null) }
+    }
+
+    fun onPositionChange(position: HomePosition) {
+        _uiState.update { it.copy(position = position) }
     }
 
     fun onFlipCard(id: BingoCardId) {
@@ -234,6 +264,8 @@ data class HomeUiState(
      * being created, whether here or on the selection screen.
      */
     val createdCardId: BingoCardId? = null,
+    /** Where the carousel last rested. Null when it never has, so there is nowhere to return to. */
+    val position: HomePosition? = null,
     /**
      * Set when a card is closed from this screen, so that it can be shown in the archive. A card
      * closed from another screen does not count: HOME would open it on some later visit.
@@ -244,9 +276,32 @@ data class HomeUiState(
     val cardDialog: CardDialog? = null,
     private val cardsLoaded: Boolean = false,
     private val wishesLoaded: Boolean = false,
+    private val positionLoaded: Boolean = false,
 ) {
-    /** Nothing is drawn until both streams have answered, so the next card never flashes empty. */
-    val isLoaded: Boolean get() = cardsLoaded && wishesLoaded
+    /**
+     * Nothing is drawn until everything has answered, so the next card never flashes empty and the
+     * carousel never opens on one card only to jump to another.
+     */
+    val isLoaded: Boolean get() = cardsLoaded && wishesLoaded && positionLoaded
+
+    /** The page [position] is on, or the first page once its card is no longer open. */
+    val positionPage: Int
+        get() = when (position) {
+            is HomePosition.Card -> cards.indexOfFirst { it.id == position.id }.coerceAtLeast(0)
+            HomePosition.NextCard -> cards.size
+            null -> 0
+        }
+
+    /**
+     * [position] once the open cards become [newCards]. When its card closes, the page that takes its
+     * place is the one after it, which is also where the carousel comes to rest if it is on screen.
+     */
+    fun positionAmong(newCards: List<BingoCard>): HomePosition? {
+        if (position !is HomePosition.Card || newCards.any { it.id == position.id }) return position
+        val index = cards.indexOfFirst { it.id == position.id }
+        if (index < 0) return position
+        return newCards.getOrNull(index)?.let { HomePosition.Card(it.id) } ?: HomePosition.NextCard
+    }
 
     val dialogCard: BingoCard? get() = cardDialog?.let { dialog -> cards.firstOrNull { it.id == dialog.cardId } }
 }

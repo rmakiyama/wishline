@@ -3,6 +3,7 @@ package com.rmakiyama.wishline.feature.home
 import com.rmakiyama.wishline.domain.BingoCard
 import com.rmakiyama.wishline.domain.BingoCardId
 import com.rmakiyama.wishline.domain.BingoSlot
+import com.rmakiyama.wishline.domain.HomePosition
 import com.rmakiyama.wishline.domain.SlotStatus
 import com.rmakiyama.wishline.domain.UnassignedWish
 import com.rmakiyama.wishline.domain.Wish
@@ -14,12 +15,15 @@ import com.rmakiyama.wishline.usecase.ChangeBingoCardLabelUseCase
 import com.rmakiyama.wishline.usecase.CloseBingoCardUseCase
 import com.rmakiyama.wishline.usecase.ChangeWishTitleUseCase
 import com.rmakiyama.wishline.usecase.DeleteWishUseCase
+import com.rmakiyama.wishline.usecase.GetLastHomePositionUseCase
 import com.rmakiyama.wishline.usecase.MarkWishDoneUseCase
 import com.rmakiyama.wishline.usecase.MarkWishSomedayUseCase
 import com.rmakiyama.wishline.usecase.RestoreWishUseCase
+import com.rmakiyama.wishline.usecase.SaveHomePositionUseCase
 import com.rmakiyama.wishline.usecase.CreateBingoCardUseCase
 import com.rmakiyama.wishline.usecase.GetOpenBingoCardsStreamUseCase
 import com.rmakiyama.wishline.usecase.GetUnassignedWishesStreamUseCase
+import dev.mokkery.answering.calls
 import dev.mokkery.answering.returns
 import dev.mokkery.answering.throws
 import dev.mokkery.every
@@ -36,6 +40,7 @@ import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -75,6 +80,10 @@ class HomeViewModelTest {
     private val delete = mock<DeleteWishUseCase>(MockMode.autoUnit)
     private val closeCard = mock<CloseBingoCardUseCase>(MockMode.autoUnit)
     private val changeLabel = mock<ChangeBingoCardLabelUseCase>(MockMode.autoUnit)
+    private val getLastPosition = mock<GetLastHomePositionUseCase> {
+        everySuspend { invoke() } returns null
+    }
+    private val savePosition = mock<SaveHomePositionUseCase>(MockMode.autoUnit)
 
     @BeforeTest
     fun setUp() {
@@ -95,10 +104,138 @@ class HomeViewModelTest {
     }
 
     @Test
-    fun `given both streams have emitted, then the screen is loaded`() = runTest(dispatcher) {
+    fun `given the streams have emitted and the last position is known, then the screen is loaded`() = runTest(dispatcher) {
         val vm = viewModel()
 
         vm.uiState.value.isLoaded.shouldBeTrue()
+    }
+
+    @Test
+    fun `given the last position is still being read, then the screen is not loaded`() = runTest(dispatcher) {
+        everySuspend { getLastPosition.invoke() } calls { awaitCancellation() }
+        val vm = viewModel()
+
+        vm.uiState.value.isLoaded.shouldBeFalse()
+    }
+
+    @Test
+    fun `given the last position is an open card, then the carousel starts on it`() = runTest(dispatcher) {
+        openCards.value = listOf(card("c1"), card("c2"))
+        everySuspend { getLastPosition.invoke() } returns HomePosition.Card(BingoCardId("c2"))
+        val vm = viewModel()
+
+        vm.uiState.value.positionPage shouldBe 1
+    }
+
+    @Test
+    fun `given the last position is the next card, then the carousel starts on it`() = runTest(dispatcher) {
+        openCards.value = listOf(card("c1"), card("c2"))
+        everySuspend { getLastPosition.invoke() } returns HomePosition.NextCard
+        val vm = viewModel()
+
+        vm.uiState.value.positionPage shouldBe 2
+    }
+
+    @Test
+    fun `given the last position is a card that has closed, then the carousel starts on the first page`() = runTest(dispatcher) {
+        openCards.value = listOf(card("c1"), card("c2"))
+        everySuspend { getLastPosition.invoke() } returns HomePosition.Card(BingoCardId("closed"))
+        val vm = viewModel()
+
+        vm.uiState.value.positionPage shouldBe 0
+    }
+
+    @Test
+    fun `given no last position, then the carousel starts on the first page`() = runTest(dispatcher) {
+        openCards.value = listOf(card("c1"))
+        val vm = viewModel()
+
+        vm.uiState.value.positionPage shouldBe 0
+    }
+
+    @Test
+    fun `given the carousel rests on a card, when an earlier card closes, then the page follows that card`() = runTest(dispatcher) {
+        openCards.value = listOf(card("c1"), card("c2"))
+        val vm = viewModel()
+        vm.onPositionChange(HomePosition.Card(BingoCardId("c2")))
+
+        openCards.value = listOf(card("c2"))
+
+        vm.uiState.value.positionPage shouldBe 0
+    }
+
+    @Test
+    fun `given the carousel rests on a card, when it closes, then the card after it takes its place`() = runTest(dispatcher) {
+        openCards.value = listOf(card("c1"), card("c2"), card("c3"))
+        val vm = viewModel()
+        vm.onPositionChange(HomePosition.Card(BingoCardId("c2")))
+
+        openCards.value = listOf(card("c1"), card("c3"))
+
+        vm.uiState.value.position shouldBe HomePosition.Card(BingoCardId("c3"))
+    }
+
+    @Test
+    fun `given the carousel rests on the last card, when it closes, then the next card takes its place`() = runTest(dispatcher) {
+        openCards.value = listOf(card("c1"), card("c2"))
+        val vm = viewModel()
+        vm.onPositionChange(HomePosition.Card(BingoCardId("c2")))
+
+        openCards.value = listOf(card("c1"))
+
+        vm.uiState.value.position shouldBe HomePosition.NextCard
+    }
+
+    @Test
+    fun `when the carousel comes to rest, then the position is saved`() = runTest(dispatcher) {
+        val vm = viewModel()
+
+        vm.onPositionChange(HomePosition.Card(BingoCardId("c1")))
+
+        verifySuspend(exactly(1)) { savePosition.invoke(HomePosition.Card(BingoCardId("c1"))) }
+    }
+
+    @Test
+    fun `given the carousel starts on the last position, when it rests there, then nothing is saved`() = runTest(dispatcher) {
+        everySuspend { getLastPosition.invoke() } returns HomePosition.NextCard
+        val vm = viewModel()
+
+        vm.onPositionChange(HomePosition.NextCard)
+
+        verifySuspend(not) { savePosition.invoke(any()) }
+    }
+
+    @Test
+    fun `when a new card appears, then no position is saved before it has been shown`() = runTest(dispatcher) {
+        everySuspend { getLastPosition.invoke() } returns HomePosition.NextCard
+        val vm = viewModel()
+
+        openCards.value = listOf(card("c1"))
+
+        vm.uiState.value.createdCardId shouldBe BingoCardId("c1")
+        verifySuspend(not) { savePosition.invoke(any()) }
+    }
+
+    @Test
+    fun `given the user stayed on the next card, when a new card counts as shown, then the next card is saved`() = runTest(dispatcher) {
+        everySuspend { getLastPosition.invoke() } returns HomePosition.NextCard
+        val vm = viewModel()
+        openCards.value = listOf(card("c1"))
+
+        vm.onCreatedCardShown()
+
+        verifySuspend(exactly(1)) { savePosition.invoke(HomePosition.NextCard) }
+    }
+
+    @Test
+    fun `given saving a position fails, when the carousel rests elsewhere, then the next one is still saved`() = runTest(dispatcher) {
+        everySuspend { savePosition.invoke(HomePosition.NextCard) } throws IllegalStateException("disk full")
+        val vm = viewModel()
+        vm.onPositionChange(HomePosition.NextCard)
+
+        vm.onPositionChange(HomePosition.Card(BingoCardId("c1")))
+
+        verifySuspend(exactly(1)) { savePosition.invoke(HomePosition.Card(BingoCardId("c1"))) }
     }
 
     @Test
@@ -700,6 +837,8 @@ class HomeViewModelTest {
         delete,
         closeCard,
         changeLabel,
+        getLastPosition,
+        savePosition,
     )
 
     private fun wish(status: WishStatus): Wish = wishes(1).first().copy(status = status)
