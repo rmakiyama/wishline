@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -36,7 +37,10 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -210,15 +214,29 @@ private fun InputPage(
             color = WlTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(Modifier.height(spacing.l))
+        val listState = rememberLazyListState()
+        // Only an added wish moves the list: removing several in a row should not lose the place.
+        var shownCount by remember { mutableIntStateOf(uiState.wishes.size) }
+        LaunchedEffect(uiState.wishes.size) {
+            val isAdded = uiState.wishes.size > shownCount
+            shownCount = uiState.wishes.size
+            if (isAdded) listState.animateScrollToItem(0)
+        }
+        // Anchored to the newest wish, which stays in view when the keyboard comes and goes.
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1f, fill = false)
-                .animateContentSize(),
+                .weight(1f, fill = false),
+            reverseLayout = true,
         ) {
-            itemsIndexed(uiState.wishes) { index, title ->
-                PendingWishRow(title = title, onRemove = { onRemoveWish(index) })
-                HorizontalDivider(color = WlTheme.colorScheme.surfaceContainerHigh)
+            itemsIndexed(uiState.wishes.asReversed()) { reversedIndex, title ->
+                val index = uiState.wishes.lastIndex - reversedIndex
+                // One child per item: the reversed layout would put the divider above the row.
+                Column {
+                    PendingWishRow(title = title, onRemove = { onRemoveWish(index) })
+                    HorizontalDivider(color = WlTheme.colorScheme.surfaceContainerHigh)
+                }
             }
         }
         Spacer(Modifier.height(spacing.m))
