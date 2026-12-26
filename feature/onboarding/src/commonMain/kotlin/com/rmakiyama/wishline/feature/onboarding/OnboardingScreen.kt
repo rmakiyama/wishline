@@ -7,9 +7,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -17,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -35,8 +38,12 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -48,6 +55,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.PathBuilder
 import androidx.compose.ui.graphics.vector.path
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
@@ -210,15 +218,29 @@ private fun InputPage(
             color = WlTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(Modifier.height(spacing.l))
+        val listState = rememberLazyListState()
+        // Only an added wish moves the list: removing several in a row should not lose the place.
+        var shownCount by remember { mutableIntStateOf(uiState.wishes.size) }
+        LaunchedEffect(uiState.wishes.size) {
+            val isAdded = uiState.wishes.size > shownCount
+            shownCount = uiState.wishes.size
+            if (isAdded) listState.animateScrollToItem(0)
+        }
+        // Anchored to the newest wish, which stays in view when the keyboard comes and goes.
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1f, fill = false)
-                .animateContentSize(),
+                .weight(1f, fill = false),
+            reverseLayout = true,
         ) {
-            itemsIndexed(uiState.wishes) { index, title ->
-                PendingWishRow(title = title, onRemove = { onRemoveWish(index) })
-                HorizontalDivider(color = WlTheme.colorScheme.surfaceContainerHigh)
+            itemsIndexed(uiState.wishes.asReversed()) { reversedIndex, title ->
+                val index = uiState.wishes.lastIndex - reversedIndex
+                // One child per item: the reversed layout would put the divider above the row.
+                Column {
+                    PendingWishRow(title = title, onRemove = { onRemoveWish(index) })
+                    HorizontalDivider(color = WlTheme.colorScheme.surfaceContainerHigh)
+                }
             }
         }
         Spacer(Modifier.height(spacing.m))
@@ -306,15 +328,26 @@ private fun Footer(
                 onClick = onFinish,
                 enabled = uiState.canStart,
             )
-            TextButton(onClick = onFinish, enabled = !uiState.isSubmitting) {
-                Text(
-                    text = stringResource(Res.string.onboarding_later),
-                    style = WlTheme.typography.labelLarge,
-                    color = WlTheme.colorScheme.onSurfaceVariant,
-                )
+            // On a small phone the keyboard would leave no room to see a single wish. "あとで" can go
+            // once there is one, because "はじめる" does the same from then on.
+            if (uiState.wishes.isEmpty() || !isKeyboardShown()) {
+                TextButton(onClick = onFinish, enabled = !uiState.isSubmitting) {
+                    Text(
+                        text = stringResource(Res.string.onboarding_later),
+                        style = WlTheme.typography.labelLarge,
+                        color = WlTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
     }
+}
+
+@Composable
+private fun isKeyboardShown(): Boolean {
+    val ime = WindowInsets.ime
+    val density = LocalDensity.current
+    return remember(ime, density) { derivedStateOf { ime.getBottom(density) > 0 } }.value
 }
 
 @Composable
@@ -411,28 +444,39 @@ private fun NoteCard(
     }
 }
 
-/** A 5×5 card with a few fulfilled cells and one completed line wrapped in a capsule. */
+/** A 5×5 card with a few fulfilled cells and its completed lines wrapped in capsules. */
 @Composable
 private fun CardIllustration() {
     val fulfilled = setOf(0, 5, 10, 15, 20, 16, 17, 18, 19, 2, 8, 24)
     val cell = 40.dp
     val gap = 6.dp
+    val overhang = 5.dp
     Box(
         modifier = Modifier
             .clip(WlTheme.shapes.extraLarge)
             .background(WlTheme.colorScheme.surfaceContainerLow)
-            .padding(20.dp),
+            .padding(20.dp - overhang),
     ) {
-        // Capsule behind the first column.
+        // Capsules behind the first column and the fourth row.
         Box(
             modifier = Modifier
-                .offset(x = -5.dp, y = -5.dp)
-                .width(cell + 10.dp)
-                .height(cell * 5 + gap * 4 + 10.dp)
+                .width(cell + overhang * 2)
+                .height(cell * 5 + gap * 4 + overhang * 2)
                 .clip(CircleShape)
                 .background(WlTheme.extendedColors.line),
         )
-        Column(verticalArrangement = Arrangement.spacedBy(gap)) {
+        Box(
+            modifier = Modifier
+                .offset(y = (cell + gap) * 3)
+                .width(cell * 5 + gap * 4 + overhang * 2)
+                .height(cell + overhang * 2)
+                .clip(CircleShape)
+                .background(WlTheme.extendedColors.line),
+        )
+        Column(
+            modifier = Modifier.padding(overhang),
+            verticalArrangement = Arrangement.spacedBy(gap),
+        ) {
             repeat(5) { row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
                     repeat(5) { col ->
