@@ -60,7 +60,8 @@ private fun WishlineNavGraph(startRoute: Route) {
             modifier = Modifier
                 .padding(paddingValues)
                 .consumeWindowInsets(paddingValues),
-            onBack = { backStack.removeLastOrNull() },
+            // A back gesture can land just after a screen has popped itself, and HOME has to stay.
+            onBack = { if (backStack.size > 1) backStack.removeLastOrNull() },
             entryDecorators = listOf(
                 rememberSaveableStateHolderNavEntryDecorator(),
                 rememberViewModelStoreNavEntryDecorator(),
