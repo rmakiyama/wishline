@@ -10,7 +10,16 @@ selectAll:
 SELECT * FROM wish ORDER BY created_at DESC, rowid DESC;
 
 selectPooled:
-SELECT wish.*, open_slot.card_number AS open_card_number
+SELECT wish.*,
+       open_slot.card_number AS open_card_number,
+       EXISTS (SELECT 1 FROM bingo_slot WHERE bingo_slot.wish_id = wish.id) AS has_been_on_card,
+       EXISTS (
+           SELECT 1 FROM bingo_slot
+           JOIN bingo_card ON bingo_card.id = bingo_slot.bingo_card_id
+           WHERE bingo_slot.wish_id = wish.id
+             AND bingo_slot.marked_at IS NOT NULL
+             AND bingo_card.closed_at IS NOT NULL
+       ) AS is_marked_on_closed_card
 FROM wish
 LEFT JOIN (
     SELECT bingo_slot.wish_id AS wish_id, bingo_card.number AS card_number

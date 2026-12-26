@@ -2,10 +2,12 @@ package com.rmakiyama.wishline.feature.pool
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -14,12 +16,14 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
@@ -28,44 +32,102 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.rmakiyama.wishline.core.ui.component.WishSheet
+import com.rmakiyama.wishline.core.ui.component.WishSheetPlace
+import com.rmakiyama.wishline.core.ui.component.WishSheetStatus
 import com.rmakiyama.wishline.core.ui.icon.WlIcons
 import com.rmakiyama.wishline.core.ui.text.toMonthDayText
 import com.rmakiyama.wishline.designsystem.component.WlAppBar
 import com.rmakiyama.wishline.designsystem.theme.WlTheme
+import com.rmakiyama.wishline.domain.BingoCardId
 import com.rmakiyama.wishline.domain.PooledWish
+import com.rmakiyama.wishline.domain.WishId
+import com.rmakiyama.wishline.domain.WishStatus
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 import org.jetbrains.compose.resources.stringResource
 
+/** The button and the gap on both sides of it, so the last row can scroll clear of it. */
+private val FabClearance = 88.dp
+
 @Composable
 fun PoolScreen(
+    onCardClosed: (BingoCardId) -> Unit,
     modifier: Modifier = Modifier,
     viewModel: PoolViewModel = metroViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
+    LaunchedEffect(uiState.closedCardId) {
+        uiState.closedCardId?.let {
+            onCardClosed(it)
+            viewModel.onClosedCardShown()
+        }
+    }
+
     PoolScreen(
         uiState = uiState,
         onFilterSelect = viewModel::onFilterSelect,
+        onWishClick = viewModel::onWishClick,
+        onAddClick = viewModel::onAddClick,
         modifier = modifier,
     )
+
+    uiState.wishSheet?.let { sheet ->
+        WishSheet(
+            title = sheet.pooled.wish.title,
+            place = sheet.pooled.openCardNumber?.let(WishSheetPlace::Card)
+                ?: WishSheetPlace.NextCard.takeIf { sheet.pooled.place is PoolPlace.NextCard },
+            status = when (sheet.pooled.wish.status) {
+                is WishStatus.Planned -> WishSheetStatus.Planned
+                is WishStatus.Done -> WishSheetStatus.Done
+                is WishStatus.Someday -> WishSheetStatus.Someday
+            },
+            actions = sheet.actions,
+            isEditingTitle = sheet.isEditingTitle,
+            titleInput = sheet.titleInput,
+            onDismiss = viewModel::onDismissWishSheet,
+            onStartEditTitle = viewModel::onStartEditTitle,
+            onTitleInputChange = viewModel::onTitleInputChange,
+            onSaveTitle = viewModel::onSaveTitle,
+            onCancelEditTitle = viewModel::onCancelEditTitle,
+            onAction = viewModel::onWishAction,
+        )
+    }
+    uiState.addSheet?.let { sheet ->
+        AddSheet(
+            input = sheet.input,
+            onInputChange = viewModel::onAddInputChange,
+            onSubmit = viewModel::onAddWish,
+            onDismiss = viewModel::onDismissAddSheet,
+        )
+    }
 }
 
 @Composable
 private fun PoolScreen(
     uiState: PoolUiState,
     onFilterSelect: (PoolFilter) -> Unit,
+    onWishClick: (PooledWish) -> Unit,
+    onAddClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Scaffold(
         topBar = {
             WlAppBar(title = stringResource(Res.string.pool_title))
+        },
+        floatingActionButton = {
+            FloatingActionButton(onClick = onAddClick) {
+                Icon(WlIcons.Plus, contentDescription = stringResource(Res.string.pool_add_wish))
+            }
         },
         modifier = modifier,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -79,7 +141,7 @@ private fun PoolScreen(
             when {
                 !uiState.isLoaded -> Unit
                 uiState.visibleWishes.isEmpty() -> EmptyMessage()
-                else -> WishList(uiState = uiState)
+                else -> WishList(uiState = uiState, onWishClick = onWishClick)
             }
         }
     }
@@ -89,8 +151,13 @@ private fun PoolScreen(
 private fun FilterChips(selected: PoolFilter, onSelect: (PoolFilter) -> Unit) {
     val scrollState = rememberScrollState()
     // The check mark widens a selected chip, and the last one then grows past the edge of the screen.
+    // The first one can be selected without a tap, while the row is scrolled away from it.
     LaunchedEffect(selected, scrollState.maxValue) {
-        if (selected == PoolFilter.entries.last()) scrollState.animateScrollTo(scrollState.maxValue)
+        when (selected) {
+            PoolFilter.entries.first() -> scrollState.animateScrollTo(0)
+            PoolFilter.entries.last() -> scrollState.animateScrollTo(scrollState.maxValue)
+            else -> Unit
+        }
     }
     Row(
         modifier = Modifier
@@ -133,24 +200,41 @@ private fun EmptyMessage() {
 }
 
 @Composable
-private fun WishList(uiState: PoolUiState) {
+private fun WishList(uiState: PoolUiState, onWishClick: (PooledWish) -> Unit) {
     // Item keys would hold the scroll on a wish both filters share, so each filter starts at its own top.
     val listState = key(uiState.filter) { rememberLazyListState() }
-    LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
+    key(uiState.filter) { ShowNewFirst(uiState.visibleWishes.first().wish.id, listState) }
+    LazyColumn(
+        state = listState,
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = FabClearance),
+    ) {
         items(uiState.visibleWishes, key = { it.wish.id.value }) { pooled ->
-            WishRow(pooled = pooled)
+            WishRow(pooled = pooled, onClick = { onWishClick(pooled) })
             HorizontalDivider(color = WlTheme.colorScheme.surfaceContainerHigh)
         }
     }
 }
 
+/** Item keys hold the scroll where it was, which would leave a wish just added out of sight above it. */
 @Composable
-private fun WishRow(pooled: PooledWish) {
+private fun ShowNewFirst(firstId: WishId, listState: LazyListState) {
+    var shownFirst by rememberSaveable { mutableStateOf(firstId.value) }
+    LaunchedEffect(firstId) {
+        if (shownFirst != firstId.value) {
+            shownFirst = firstId.value
+            listState.scrollToItem(0)
+        }
+    }
+}
+
+@Composable
+private fun WishRow(pooled: PooledWish, onClick: () -> Unit) {
     val someday = pooled.place is PoolPlace.Someday
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .semantics(mergeDescendants = true) {}
+            .clickable(onClick = onClick)
             .heightIn(min = 48.dp)
             .padding(horizontal = WlTheme.spacing.m, vertical = WlTheme.spacing.s),
         verticalAlignment = Alignment.CenterVertically,
