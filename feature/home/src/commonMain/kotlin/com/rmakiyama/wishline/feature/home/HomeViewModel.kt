@@ -74,6 +74,7 @@ class HomeViewModel(
                     state.copy(
                         cards = cards,
                         createdCardId = created?.id ?: state.createdCardId,
+                        position = state.positionAmong(cards),
                         // A card can close while its dialog is up, and then there is nothing left to act on.
                         cardDialog = state.cardDialog?.takeIf { dialog -> cards.any { it.id == dialog.cardId } },
                         cardsLoaded = true,
@@ -290,6 +291,17 @@ data class HomeUiState(
             HomePosition.NextCard -> cards.size
             null -> 0
         }
+
+    /**
+     * [position] once the open cards become [newCards]. When its card closes, the page that takes its
+     * place is the one after it, which is also where the carousel comes to rest if it is on screen.
+     */
+    fun positionAmong(newCards: List<BingoCard>): HomePosition? {
+        if (position !is HomePosition.Card || newCards.any { it.id == position.id }) return position
+        val index = cards.indexOfFirst { it.id == position.id }
+        if (index < 0) return position
+        return newCards.getOrNull(index)?.let { HomePosition.Card(it.id) } ?: HomePosition.NextCard
+    }
 
     val dialogCard: BingoCard? get() = cardDialog?.let { dialog -> cards.firstOrNull { it.id == dialog.cardId } }
 }

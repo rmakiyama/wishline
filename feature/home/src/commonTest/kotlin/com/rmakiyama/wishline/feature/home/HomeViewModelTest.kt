@@ -165,6 +165,28 @@ class HomeViewModelTest {
     }
 
     @Test
+    fun `given the carousel rests on a card, when it closes, then the card after it takes its place`() = runTest(dispatcher) {
+        openCards.value = listOf(card("c1"), card("c2"), card("c3"))
+        val vm = viewModel()
+        vm.onPositionChange(HomePosition.Card(BingoCardId("c2")))
+
+        openCards.value = listOf(card("c1"), card("c3"))
+
+        vm.uiState.value.position shouldBe HomePosition.Card(BingoCardId("c3"))
+    }
+
+    @Test
+    fun `given the carousel rests on the last card, when it closes, then the next card takes its place`() = runTest(dispatcher) {
+        openCards.value = listOf(card("c1"), card("c2"))
+        val vm = viewModel()
+        vm.onPositionChange(HomePosition.Card(BingoCardId("c2")))
+
+        openCards.value = listOf(card("c1"))
+
+        vm.uiState.value.position shouldBe HomePosition.NextCard
+    }
+
+    @Test
     fun `when the carousel comes to rest, then the position is saved`() = runTest(dispatcher) {
         val vm = viewModel()
 
