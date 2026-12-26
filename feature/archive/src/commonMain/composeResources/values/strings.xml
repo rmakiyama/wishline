@@ -7,4 +7,9 @@
     <string name="archive_bingo_count">ビンゴ ×%1$d</string>
     <string name="archive_done_count">%1$d個叶えた</string>
     <string name="archive_all_done">ぜんぶ叶えた！</string>
+    <string name="archive_day_count">%1$d日間</string>
+    <string name="archive_detail_back">戻る</string>
+    <string name="archive_detail_menu">カードのメニュー</string>
+    <string name="archive_detail_edit_label">ラベルを編集</string>
+    <string name="archive_detail_as_closed">クローズしたときのまま</string>
 </resources>

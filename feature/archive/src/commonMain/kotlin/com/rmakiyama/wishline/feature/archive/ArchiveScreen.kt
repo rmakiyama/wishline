@@ -1,6 +1,7 @@
 package com.rmakiyama.wishline.feature.archive
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,21 +36,24 @@ import com.rmakiyama.wishline.core.ui.component.dashedOutline
 import com.rmakiyama.wishline.designsystem.component.WlAppBar
 import com.rmakiyama.wishline.designsystem.theme.WlTheme
 import com.rmakiyama.wishline.domain.BingoCard
+import com.rmakiyama.wishline.domain.BingoCardId
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
 fun ArchiveScreen(
+    onCardClick: (BingoCardId) -> Unit,
     modifier: Modifier = Modifier,
     viewModel: ArchiveViewModel = metroViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    ArchiveScreen(uiState = uiState, modifier = modifier)
+    ArchiveScreen(uiState = uiState, onCardClick = onCardClick, modifier = modifier)
 }
 
 @Composable
 private fun ArchiveScreen(
     uiState: ArchiveUiState,
+    onCardClick: (BingoCardId) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Scaffold(
@@ -65,7 +69,7 @@ private fun ArchiveScreen(
         when {
             !uiState.isLoaded -> Box(contentModifier)
             uiState.cards.isEmpty() -> EmptyMessage(contentModifier)
-            else -> CardCollection(cards = uiState.cards, modifier = contentModifier)
+            else -> CardCollection(cards = uiState.cards, onCardClick = onCardClick, modifier = contentModifier)
         }
     }
 }
@@ -86,7 +90,11 @@ private const val COLUMNS = 2
 private val TileShape = RoundedCornerShape(20.dp)
 
 @Composable
-private fun CardCollection(cards: List<BingoCard>, modifier: Modifier = Modifier) {
+private fun CardCollection(
+    cards: List<BingoCard>,
+    onCardClick: (BingoCardId) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val gap = WlTheme.spacing.s + WlTheme.spacing.xs
     val rows = remember(cards) { cards.chunked(COLUMNS) }
     LazyColumn(
@@ -108,7 +116,7 @@ private fun CardCollection(cards: List<BingoCard>, modifier: Modifier = Modifier
                 val tileModifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()
-                row.forEach { card -> CardTile(card, tileModifier) }
+                row.forEach { card -> CardTile(card, onClick = { onCardClick(card.id) }, tileModifier) }
                 repeat(COLUMNS - row.size) { VacantPlace(tileModifier) }
             }
         }
@@ -116,7 +124,7 @@ private fun CardCollection(cards: List<BingoCard>, modifier: Modifier = Modifier
 }
 
 @Composable
-private fun CardTile(card: BingoCard, modifier: Modifier = Modifier) {
+private fun CardTile(card: BingoCard, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val colors = WlTheme.colorScheme
     val extended = WlTheme.extendedColors
     val lines = remember(card) { card.completedLines().map { it.positions } }
@@ -127,6 +135,7 @@ private fun CardTile(card: BingoCard, modifier: Modifier = Modifier) {
         modifier = modifier
             .clip(TileShape)
             .background(if (allDone) extended.line else colors.surfaceContainerLow)
+            .clickable(onClick = onClick)
             .padding(WlTheme.spacing.m),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {

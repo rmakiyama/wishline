@@ -1,5 +1,6 @@
 package com.rmakiyama.wishline.usecase
 
+import com.rmakiyama.wishline.domain.BingoCardId
 import com.rmakiyama.wishline.domain.BingoCardRepository
 import com.rmakiyama.wishline.domain.WishId
 import com.rmakiyama.wishline.domain.WishQueries
@@ -13,7 +14,8 @@ import kotlin.time.Clock
  * writes, so a card can end up marked all over and still open; closing it by hand then does the rest.
  */
 interface MarkWishDoneUseCase {
-    suspend operator fun invoke(id: WishId)
+    /** Returns the card this closed, or null when it stays open or the wish is on none. */
+    suspend operator fun invoke(id: WishId): BingoCardId?
 }
 
 @Inject
@@ -22,9 +24,9 @@ class MarkWishDone(
     private val wishQueries: WishQueries,
     private val bingoCardRepository: BingoCardRepository,
 ) : MarkWishDoneUseCase {
-    override suspend operator fun invoke(id: WishId) {
+    override suspend operator fun invoke(id: WishId): BingoCardId? {
         val at = Clock.System.now()
         wishRepository.changeStatus(id, WishStatus.Done(at))
-        wishQueries.fullyMarkedOpenCardId(id)?.let { bingoCardRepository.close(it, at) }
+        return wishQueries.fullyMarkedOpenCardId(id)?.also { bingoCardRepository.close(it, at) }
     }
 }
