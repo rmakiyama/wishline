@@ -59,6 +59,11 @@ object WlIcons {
         moveTo(18f, 6f); lineTo(6f, 18f)
     }
 
+    val Plus: ImageVector = strokeIcon("Plus") {
+        moveTo(12f, 5f); lineTo(12f, 19f)
+        moveTo(5f, 12f); lineTo(19f, 12f)
+    }
+
     val Pencil: ImageVector = strokeIcon("Pencil") {
         moveTo(4f, 20f); horizontalLineTo(8f); lineTo(18f, 10f); lineTo(14f, 6f); lineTo(4f, 16f); verticalLineTo(20f)
         close()
