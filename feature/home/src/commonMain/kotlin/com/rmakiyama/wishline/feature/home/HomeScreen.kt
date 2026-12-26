@@ -39,6 +39,9 @@ import com.rmakiyama.wishline.domain.HomePosition
 import com.rmakiyama.wishline.domain.Wish
 import com.rmakiyama.wishline.domain.WishStatus
 import dev.zacsweers.metrox.viewmodel.metroViewModel
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.filterNotNull
 import org.jetbrains.compose.resources.stringResource
 
@@ -149,7 +152,13 @@ private fun HomeScreen(
         LaunchedEffect(uiState.createdCardId, uiState.cards) {
             val index = uiState.cards.indexOfFirst { it.id == uiState.createdCardId }
             if (index >= 0) {
-                pagerState.animateScrollToPage(index)
+                try {
+                    pagerState.animateScrollToPage(index)
+                } catch (_: CancellationException) {
+                    // Still active means a finger stopped the scroll, and the user stays where they
+                    // stopped. Otherwise the scroll is owed again.
+                    currentCoroutineContext().ensureActive()
+                }
                 onCreatedCardShown()
             }
         }
