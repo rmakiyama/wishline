@@ -1,4 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="pool_title">プール</string>
+    <string name="pool_filter_all">全件</string>
+    <string name="pool_filter_next_card">次のカード</string>
+    <string name="pool_filter_on_card">カード上</string>
+    <string name="pool_filter_done">達成</string>
+    <string name="pool_filter_someday">またいつか</string>
+    <string name="pool_badge_next_card">次のカード</string>
+    <string name="pool_badge_card">カード #%1$d</string>
+    <string name="pool_badge_done">達成 %1$s</string>
+    <string name="pool_badge_someday">またいつか</string>
+    <string name="pool_empty">まだない</string>
 </resources>
