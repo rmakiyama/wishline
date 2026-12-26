@@ -41,10 +41,18 @@ import org.jetbrains.compose.resources.stringResource
 @Composable
 fun HomeScreen(
     onSelectClick: () -> Unit,
+    onCardClosed: (BingoCardId) -> Unit,
     modifier: Modifier = Modifier,
     viewModel: HomeViewModel = metroViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+
+    LaunchedEffect(uiState.closedCardId) {
+        uiState.closedCardId?.let {
+            onCardClosed(it)
+            viewModel.onClosedCardShown()
+        }
+    }
 
     HomeScreen(
         uiState = uiState,

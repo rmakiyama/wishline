@@ -81,6 +81,10 @@ private fun WishlineNavGraph(startRoute: Route) {
                     onSelectClick = {
                         if (backStack.lastOrNull() != SelectionRoute) backStack.add(SelectionRoute)
                     },
+                    // On top of HOME rather than the archive, so back returns to the cards still open.
+                    onCardClosed = { id ->
+                        if (backStack.lastOrNull() == HomeRoute) backStack.add(ArchiveDetailRoute(id.value))
+                    },
                 )
                 // HOME stays below, so leaving lands on it; a new card scrolls into view there.
                 selectionEntry(
