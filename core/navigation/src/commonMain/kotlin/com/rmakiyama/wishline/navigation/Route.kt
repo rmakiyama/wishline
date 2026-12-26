@@ -31,6 +31,9 @@ data object PoolRoute : Route
 data object ArchiveRoute : Route
 
 @Serializable
+data class ArchiveDetailRoute(val cardId: String) : Route
+
+@Serializable
 data object OnboardingRoute : Route
 
 /**
@@ -50,6 +53,7 @@ val NavKeyConfiguration: SavedStateConfiguration = SavedStateConfiguration {
             subclass(SelectionRoute::class, SelectionRoute.serializer())
             subclass(PoolRoute::class, PoolRoute.serializer())
             subclass(ArchiveRoute::class, ArchiveRoute.serializer())
+            subclass(ArchiveDetailRoute::class, ArchiveDetailRoute.serializer())
             subclass(OnboardingRoute::class, OnboardingRoute.serializer())
         }
     }

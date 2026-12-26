@@ -27,6 +27,10 @@ object WlIcons {
         moveTo(4.5f, 18f); lineTo(5.5f, 18f)
     }
 
+    val Back: ImageVector = strokeIcon("Back") {
+        moveTo(15f, 5f); lineTo(8f, 12f); lineTo(15f, 19f)
+    }
+
     val ArrowUp: ImageVector = strokeIcon("ArrowUp") {
         moveTo(12f, 19f); lineTo(12f, 5f)
         moveTo(6f, 11f); lineTo(12f, 5f); lineTo(18f, 11f)
