@@ -1,6 +1,7 @@
 package com.rmakiyama.wishline.feature.home
 
 import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -44,6 +45,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.filterNotNull
+import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
@@ -139,7 +141,14 @@ private fun HomeScreen(
 ) {
     Scaffold(
         topBar = {
-            WlAppBar(title = stringResource(Res.string.home_title))
+            WlAppBar(
+                title = {
+                    Image(
+                        painter = painterResource(Res.drawable.logo_wishline),
+                        contentDescription = stringResource(Res.string.home_title),
+                    )
+                },
+            )
         },
         modifier = modifier,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
