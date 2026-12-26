@@ -30,6 +30,7 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.GraphicsContext
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Fill
@@ -73,7 +74,8 @@ import kotlin.random.Random
  * Read off one clock for the same reasons as [CardShuffle].
  */
 @Stable
-internal class BingoCelebration(bingo: Bingo) {
+internal class BingoCelebration(bingo: Bingo, graphicsContext: GraphicsContext) {
+    private val title = StillPicture(graphicsContext)
     private val lines: List<BingoLine> = bingo.lines
 
     /** On a full card every cell is part of what is being celebrated. */
@@ -113,12 +115,17 @@ internal class BingoCelebration(bingo: Bingo) {
         val fall = progress(TITLE_START, TITLE_MILLIS)
         translationY = lerp(-240.dp.toPx(), 0f, EaseOutBounce.transform(fall))
         rotationZ = lerp(-18f, TITLE_TILT, EaseOutCubic.transform(fall))
-        alpha = (fall * 4).coerceAtMost(1f) * staying
-    }
+        alpha = (fall * 4).coerceIn(if (title.isTaken) BARELY_THERE else 0f, 1f) * staying
+    }.then(title.modifier)
 
     suspend fun play() {
+        title.take()
         clock.animateTo(TOTAL_MILLIS.toFloat(), tween(TOTAL_MILLIS, easing = LinearEasing))
+        // It stays up until it is dismissed, and the theme can change in the meantime.
+        title.discard()
     }
+
+    fun release() = title.release()
 
     /** Unless [isForced], nothing happens before the title has landed: an early tap may be meant for the card. */
     suspend fun leave(isForced: Boolean): Boolean {
@@ -148,6 +155,9 @@ private const val CONFETTI_START = 1250
 private const val CONFETTI_MILLIS = 1500
 private const val TOTAL_MILLIS = CONFETTI_START + CONFETTI_MILLIS
 private const val LEAVE_MILLIS = 200
+
+/** Too little to see, but enough for the title to be drawn, and what that needs prepared, before it falls. */
+private const val BARELY_THERE = 0.004f
 
 private const val TITLE_TILT = -6f
 

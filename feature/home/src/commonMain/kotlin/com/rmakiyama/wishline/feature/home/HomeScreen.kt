@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -30,7 +31,9 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalGraphicsContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -52,6 +55,7 @@ import dev.zacsweers.metrox.viewmodel.metroViewModel
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 
@@ -85,7 +89,8 @@ fun HomeScreen(
     }
 
     val bingo = uiState.bingo
-    val celebration = remember(bingo) { bingo?.let(::BingoCelebration) }
+    val graphicsContext = LocalGraphicsContext.current
+    val celebration = remember(bingo) { bingo?.let { BingoCelebration(it, graphicsContext) } }
     val scope = rememberCoroutineScope()
     LaunchedEffect(celebration) {
         if (celebration == null) return@LaunchedEffect
@@ -94,7 +99,12 @@ fun HomeScreen(
     }
     // Not played again on coming back: the card may have changed from another screen by then.
     DisposableEffect(celebration) {
-        onDispose { if (celebration != null) viewModel.onBingoDismissed() }
+        onDispose {
+            if (celebration != null) {
+                celebration.release()
+                viewModel.onBingoDismissed()
+            }
+        }
     }
 
     Box(modifier) {
@@ -215,9 +225,12 @@ private fun HomeScreen(
         }
 
         val createdPage = uiState.cards.indexOfFirst { it.id == uiState.createdCardId }
-        val shuffle = remember(uiState.createdCardId) { if (createdPage >= 0) CardShuffle() else null }
+        val graphicsContext = LocalGraphicsContext.current
+        val shuffle = remember(uiState.createdCardId) { if (createdPage >= 0) CardShuffle(graphicsContext) else null }
         val isShowingEffect = shuffle != null || celebration != null || uiState.isClosing
         val focusManager = LocalFocusManager.current
+        val keyboard = WindowInsets.ime
+        val density = LocalDensity.current
 
         val lifecycle = LocalLifecycleOwner.current.lifecycle
 
@@ -225,7 +238,7 @@ private fun HomeScreen(
         // over is the one just filled. An effect that launches would let the old page draw once.
         DisposableEffect(shuffle) {
             if (shuffle != null) pagerState.requestScrollToPage(createdPage)
-            onDispose {}
+            onDispose { shuffle?.release() }
         }
         LaunchedEffect(shuffle) {
             if (shuffle == null) return@LaunchedEffect
@@ -235,6 +248,8 @@ private fun HomeScreen(
             // The turn starts only once both sides of the card are on screen, or the frames spent on
             // getting them there would be missing from it.
             snapshotFlow { pagerState.settledPosition() }.first { it == uiState.createdCardId?.let(HomePosition::Card) }
+            // The card keeps growing until the keyboard is gone, and would no longer fit its pictures.
+            withTimeoutOrNull(KEYBOARD_TIMEOUT_MILLIS) { snapshotFlow { keyboard.getBottom(density) }.first { it == 0 } }
             shuffle.play()
             onCreatedCardShown()
         }
@@ -301,6 +316,9 @@ private fun HomeScreen(
         }
     }
 }
+
+/** Twice as long as a keyboard takes to leave. A card that never turned over would lock the screen. */
+private const val KEYBOARD_TIMEOUT_MILLIS = 600L
 
 private const val NEXT_CARD_KEY = "next-card"
 
