@@ -2,4 +2,9 @@
 <resources>
     <string name="archive_title">アーカイブ</string>
     <string name="archive_empty">クローズしたカードがここに並ぶ</string>
+    <string name="archive_vacant_place">クローズしたカードが\nここに並ぶ</string>
+    <string name="archive_period">%1$s – %2$s</string>
+    <string name="archive_bingo_count">ビンゴ ×%1$d</string>
+    <string name="archive_done_count">%1$d個叶えた</string>
+    <string name="archive_all_done">ぜんぶ叶えた！</string>
 </resources>
