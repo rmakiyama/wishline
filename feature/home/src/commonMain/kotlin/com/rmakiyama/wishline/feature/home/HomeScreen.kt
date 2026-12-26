@@ -26,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.rmakiyama.wishline.core.ui.component.EditLabelDialog
 import com.rmakiyama.wishline.core.ui.component.WishSheet
 import com.rmakiyama.wishline.core.ui.component.WishSheetPlace
 import com.rmakiyama.wishline.core.ui.component.WishSheetStatus
