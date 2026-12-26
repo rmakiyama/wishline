@@ -1,6 +1,7 @@
 package com.rmakiyama.wishline.feature.pool
 
 import com.rmakiyama.wishline.core.ui.component.WishAction
+import com.rmakiyama.wishline.domain.BingoCardId
 import com.rmakiyama.wishline.domain.PooledWish
 import com.rmakiyama.wishline.domain.Wish
 import com.rmakiyama.wishline.domain.WishId
@@ -61,7 +62,9 @@ class PoolViewModelTest {
         everySuspend { invoke(any<String>()) } returns Unit
     }
     private val changeTitle = mock<ChangeWishTitleUseCase>(MockMode.autoUnit)
-    private val markDone = mock<MarkWishDoneUseCase>(MockMode.autoUnit)
+    private val markDone = mock<MarkWishDoneUseCase> {
+        everySuspend { invoke(any()) } returns null
+    }
     private val markSomeday = mock<MarkWishSomedayUseCase>(MockMode.autoUnit)
     private val restore = mock<RestoreWishUseCase>(MockMode.autoUnit)
     private val delete = mock<DeleteWishUseCase>(MockMode.autoUnit)
@@ -225,6 +228,27 @@ class PoolViewModelTest {
         vm.onFilterSelect(PoolFilter.Done)
 
         vm.uiState.value.filter shouldBe PoolFilter.Done
+    }
+
+    @Test
+    fun `given the last slot of a card, when it is achieved, then the screen is told to show the closed card`() = runTest(dispatcher) {
+        everySuspend { markDone.invoke(any()) } returns BingoCardId("c1")
+        val vm = viewModelWithSheet(pooled("w1", WishStatus.Planned(at(1)), openCardNumber = 3))
+
+        vm.onWishAction(WishAction.Achieve)
+
+        vm.uiState.value.closedCardId shouldBe BingoCardId("c1")
+    }
+
+    @Test
+    fun `given a closed card has been shown, then it is not asked to show it again`() = runTest(dispatcher) {
+        everySuspend { markDone.invoke(any()) } returns BingoCardId("c1")
+        val vm = viewModelWithSheet(pooled("w1", WishStatus.Planned(at(1)), openCardNumber = 3))
+        vm.onWishAction(WishAction.Achieve)
+
+        vm.onClosedCardShown()
+
+        vm.uiState.value.closedCardId.shouldBeNull()
     }
 
     @Test

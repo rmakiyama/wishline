@@ -48,6 +48,7 @@ import com.rmakiyama.wishline.core.ui.icon.WlIcons
 import com.rmakiyama.wishline.core.ui.text.toMonthDayText
 import com.rmakiyama.wishline.designsystem.component.WlAppBar
 import com.rmakiyama.wishline.designsystem.theme.WlTheme
+import com.rmakiyama.wishline.domain.BingoCardId
 import com.rmakiyama.wishline.domain.PooledWish
 import com.rmakiyama.wishline.domain.WishId
 import com.rmakiyama.wishline.domain.WishStatus
@@ -59,10 +60,18 @@ private val FabClearance = 88.dp
 
 @Composable
 fun PoolScreen(
+    onCardClosed: (BingoCardId) -> Unit,
     modifier: Modifier = Modifier,
     viewModel: PoolViewModel = metroViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+
+    LaunchedEffect(uiState.closedCardId) {
+        uiState.closedCardId?.let {
+            onCardClosed(it)
+            viewModel.onClosedCardShown()
+        }
+    }
 
     PoolScreen(
         uiState = uiState,

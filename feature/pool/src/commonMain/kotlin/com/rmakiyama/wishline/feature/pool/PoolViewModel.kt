@@ -3,6 +3,7 @@ package com.rmakiyama.wishline.feature.pool
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.rmakiyama.wishline.core.ui.component.WishAction
+import com.rmakiyama.wishline.domain.BingoCardId
 import com.rmakiyama.wishline.domain.PooledWish
 import com.rmakiyama.wishline.domain.WishStatus
 import com.rmakiyama.wishline.usecase.AddWishUseCase
@@ -130,13 +131,21 @@ class PoolViewModel(
         val id = sheet.pooled.wish.id
         write {
             when (action) {
-                WishAction.Achieve -> markWishDoneUseCase(id)
+                WishAction.Achieve -> markWishDoneUseCase(id)?.let(::onCardClosed)
                 WishAction.UndoAchieve -> restoreWishUseCase(id)
                 WishAction.Someday -> markWishSomedayUseCase(id)
                 WishAction.Restore -> restoreWishUseCase(id)
                 WishAction.Delete -> deleteWishUseCase(id)
             }
         }
+    }
+
+    private fun onCardClosed(id: BingoCardId) {
+        _uiState.update { it.copy(closedCardId = id) }
+    }
+
+    fun onClosedCardShown() {
+        _uiState.update { it.copy(closedCardId = null) }
     }
 
     /**
@@ -156,6 +165,8 @@ data class PoolUiState(
     val isLoaded: Boolean = false,
     val wishSheet: WishSheetState? = null,
     val addSheet: AddSheetState? = null,
+    /** Set when a wish marked done here was the last one on its card, so that the card can be shown closed. */
+    val closedCardId: BingoCardId? = null,
 ) {
     /** Newest wish first, except that the done ones run by when they were done. */
     val visibleWishes: List<PooledWish> = when (filter) {
