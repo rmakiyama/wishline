@@ -1,6 +1,7 @@
 package com.rmakiyama.wishline.navigation
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -9,6 +10,8 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.entryProvider
@@ -47,6 +50,7 @@ private fun WishlineNavGraph(startRoute: Route) {
     val currentTab = TopLevelDestination.of(backStack.lastOrNull())
 
     Scaffold(
+        modifier = Modifier.clearFocusOnTap(),
         bottomBar = {
             if (currentTab != null) {
                 WlBottomBar(
@@ -110,5 +114,17 @@ private fun WishlineNavGraph(startRoute: Route) {
                 )
             },
         )
+    }
+}
+
+/**
+ * A tap that nothing on the screen takes ends the text input. The iPhone keyboard has no key for that: Done adds the
+ * wish and stays for the next one. On HOME the keyboard also covers the tabs.
+ */
+@Composable
+private fun Modifier.clearFocusOnTap(): Modifier {
+    val focusManager = LocalFocusManager.current
+    return pointerInput(focusManager) {
+        detectTapGestures { focusManager.clearFocus() }
     }
 }
