@@ -3,12 +3,14 @@ package com.rmakiyama.wishline.feature.pool
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.rmakiyama.wishline.core.ui.component.WishAction
+import com.rmakiyama.wishline.domain.BingoCard
 import com.rmakiyama.wishline.domain.BingoCardId
 import com.rmakiyama.wishline.domain.PooledWish
 import com.rmakiyama.wishline.domain.WishStatus
 import com.rmakiyama.wishline.usecase.AddWishUseCase
 import com.rmakiyama.wishline.usecase.ChangeWishTitleUseCase
 import com.rmakiyama.wishline.usecase.DeleteWishUseCase
+import com.rmakiyama.wishline.usecase.GetClosedBingoCardsStreamUseCase
 import com.rmakiyama.wishline.usecase.GetPooledWishesStreamUseCase
 import com.rmakiyama.wishline.usecase.MarkWishDoneUseCase
 import com.rmakiyama.wishline.usecase.MarkWishSomedayUseCase
@@ -20,6 +22,8 @@ import dev.zacsweers.metrox.viewmodel.ViewModelKey
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -28,6 +32,7 @@ import kotlinx.coroutines.launch
 @Inject
 class PoolViewModel(
     private val getPooledWishesStream: GetPooledWishesStreamUseCase,
+    private val getClosedBingoCardsStream: GetClosedBingoCardsStreamUseCase,
     private val addWishUseCase: AddWishUseCase,
     private val changeWishTitleUseCase: ChangeWishTitleUseCase,
     private val markWishDoneUseCase: MarkWishDoneUseCase,
@@ -131,7 +136,7 @@ class PoolViewModel(
         val id = sheet.pooled.wish.id
         write {
             when (action) {
-                WishAction.Achieve -> markWishDoneUseCase(id)?.let(::onCardClosed)
+                WishAction.Achieve -> markWishDoneUseCase(id)?.let { showClosedCard(it) }
                 WishAction.UndoAchieve -> restoreWishUseCase(id)
                 WishAction.Someday -> markWishSomedayUseCase(id)
                 WishAction.Restore -> restoreWishUseCase(id)
@@ -140,12 +145,13 @@ class PoolViewModel(
         }
     }
 
-    private fun onCardClosed(id: BingoCardId) {
-        _uiState.update { it.copy(closedCardId = id) }
+    private suspend fun showClosedCard(id: BingoCardId) {
+        val card = getClosedBingoCardsStream().mapNotNull { cards -> cards.firstOrNull { it.id == id } }.first()
+        _uiState.update { it.copy(closedCard = card) }
     }
 
     fun onClosedCardShown() {
-        _uiState.update { it.copy(closedCardId = null) }
+        _uiState.update { it.copy(closedCard = null) }
     }
 
     /**
@@ -166,7 +172,7 @@ data class PoolUiState(
     val wishSheet: WishSheetState? = null,
     val addSheet: AddSheetState? = null,
     /** Set when a wish marked done here was the last one on its card, so that the card can be shown closed. */
-    val closedCardId: BingoCardId? = null,
+    val closedCard: BingoCard? = null,
 ) {
     /** Newest wish first, except that the done ones run by when they were done. */
     val visibleWishes: List<PooledWish> = when (filter) {

@@ -244,7 +244,14 @@ class HomeViewModel(
 
     fun onConfirmClose() {
         val dialog = _uiState.value.cardDialog as? CardDialog.CloseConfirm ?: return
-        _uiState.update { it.copy(cardDialog = null, closingCard = it.card(dialog.cardId)) }
+        _uiState.update {
+            it.copy(
+                cardDialog = null,
+                // The cells that sink are on the front only.
+                flippedCardIds = it.flippedCardIds - dialog.cardId,
+                closingCard = it.card(dialog.cardId),
+            )
+        }
         viewModelScope.launch {
             runCatching { closeBingoCardUseCase(dialog.cardId) }
                 .onSuccess { _uiState.update { it.copy(closedCardId = dialog.cardId) } }

@@ -751,6 +751,18 @@ class HomeViewModelTest {
     }
 
     @Test
+    fun `given a flipped card, when its close is confirmed, then its front is shown`() = runTest(dispatcher) {
+        openCards.value = listOf(card("c1"))
+        val vm = viewModel()
+        vm.onFlipCard(BingoCardId("c1"))
+        vm.onCloseCardClick(BingoCardId("c1"))
+
+        vm.onConfirmClose()
+
+        vm.uiState.value.flippedCardIds shouldBe emptySet()
+    }
+
+    @Test
     fun `given closing fails, when close is confirmed, then the card can be used again`() = runTest(dispatcher) {
         everySuspend { closeCard.invoke(any()) } throws IllegalStateException("disk full")
         openCards.value = listOf(card("c1"))
