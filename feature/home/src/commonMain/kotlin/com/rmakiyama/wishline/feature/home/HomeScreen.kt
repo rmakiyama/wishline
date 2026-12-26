@@ -38,7 +38,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.rmakiyama.wishline.core.ui.component.BingoCelebration
 import com.rmakiyama.wishline.core.ui.component.BingoLineLook
+import com.rmakiyama.wishline.core.ui.component.BingoOverlay
 import com.rmakiyama.wishline.core.ui.component.CardClosing
 import com.rmakiyama.wishline.core.ui.component.EditLabelDialog
 import com.rmakiyama.wishline.core.ui.component.WishSheet
@@ -48,6 +50,7 @@ import com.rmakiyama.wishline.core.ui.component.inert
 import com.rmakiyama.wishline.designsystem.component.WlAppBar
 import com.rmakiyama.wishline.designsystem.theme.WlTheme
 import com.rmakiyama.wishline.domain.BingoCardId
+import com.rmakiyama.wishline.domain.BingoLine
 import com.rmakiyama.wishline.domain.HomePosition
 import com.rmakiyama.wishline.domain.Wish
 import com.rmakiyama.wishline.domain.WishStatus
@@ -90,7 +93,7 @@ fun HomeScreen(
 
     val bingo = uiState.bingo
     val graphicsContext = LocalGraphicsContext.current
-    val celebration = remember(bingo) { bingo?.let { BingoCelebration(it, graphicsContext) } }
+    val celebration = remember(bingo) { bingo?.let { BingoCelebration(it.lines.map(BingoLine::positions), it.card.isFullyMarked, graphicsContext) } }
     val scope = rememberCoroutineScope()
     LaunchedEffect(celebration) {
         if (celebration == null) return@LaunchedEffect
@@ -123,9 +126,8 @@ fun HomeScreen(
             onCloseCardClick = viewModel::onCloseCardClick,
             onEditLabelClick = viewModel::onEditLabelClick,
         )
-        if (bingo != null && celebration != null) {
+        if (celebration != null) {
             BingoOverlay(
-                bingo = bingo,
                 celebration = celebration,
                 onDismiss = { isForced ->
                     scope.launch { if (celebration.leave(isForced)) viewModel.onBingoDismissed() }
