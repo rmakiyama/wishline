@@ -40,6 +40,15 @@ class BingoCardTest {
     }
 
     @Test
+    fun `given a row with one slot left, when its wish is marked, then that row is complete`() {
+        val card = card(marked = setOf(0, 1, 2, 3))
+
+        val marked = card.marking(WishId("wish-4"), Instant.fromEpochMilliseconds(0))
+
+        marked.completedLines().map { it.positions } shouldContainExactly listOf(listOf(0, 1, 2, 3, 4))
+    }
+
+    @Test
     fun `given every slot marked, then the card is fully marked`() {
         val card = card(marked = (0 until BingoCard.SLOT_COUNT).toSet())
 

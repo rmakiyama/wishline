@@ -2,6 +2,7 @@ package com.rmakiyama.wishline.feature.home
 
 import com.rmakiyama.wishline.domain.BingoCard
 import com.rmakiyama.wishline.domain.BingoCardId
+import com.rmakiyama.wishline.domain.BingoLine
 import com.rmakiyama.wishline.domain.BingoSlot
 import com.rmakiyama.wishline.domain.HomePosition
 import com.rmakiyama.wishline.domain.SlotStatus
@@ -722,7 +723,7 @@ class HomeViewModelTest {
 
         vm.onConfirmClose()
 
-        vm.uiState.value.closedCardId shouldBe BingoCardId("c1")
+        vm.uiState.value.cardToArchive shouldBe BingoCardId("c1")
     }
 
     @Test
@@ -734,7 +735,31 @@ class HomeViewModelTest {
 
         vm.onConfirmClose()
 
-        vm.uiState.value.closedCardId.shouldBeNull()
+        vm.uiState.value.cardToArchive.shouldBeNull()
+    }
+
+    @Test
+    fun `given the close confirmation, when the card leaves the open cards, then it keeps its page`() = runTest(dispatcher) {
+        everySuspend { closeCard.invoke(any()) } calls { openCards.value = emptyList() }
+        openCards.value = listOf(card("c1"))
+        val vm = viewModel()
+        vm.onCloseCardClick(BingoCardId("c1"))
+
+        vm.onConfirmClose()
+
+        vm.uiState.value.cards.map { it.id.value } shouldBe listOf("c1")
+    }
+
+    @Test
+    fun `given closing fails, when close is confirmed, then the card can be used again`() = runTest(dispatcher) {
+        everySuspend { closeCard.invoke(any()) } throws IllegalStateException("disk full")
+        openCards.value = listOf(card("c1"))
+        val vm = viewModel()
+        vm.onCloseCardClick(BingoCardId("c1"))
+
+        vm.onConfirmClose()
+
+        vm.uiState.value.isClosing.shouldBeFalse()
     }
 
     @Test
@@ -745,7 +770,7 @@ class HomeViewModelTest {
 
         vm.onWishAction(WishAction.Achieve)
 
-        vm.uiState.value.closedCardId shouldBe BingoCardId("c1")
+        vm.uiState.value.cardToArchive shouldBe BingoCardId("c1")
     }
 
     @Test
@@ -755,7 +780,7 @@ class HomeViewModelTest {
 
         openCards.value = emptyList()
 
-        vm.uiState.value.closedCardId.shouldBeNull()
+        vm.uiState.value.cardToArchive.shouldBeNull()
     }
 
     @Test
@@ -767,7 +792,117 @@ class HomeViewModelTest {
 
         vm.onClosedCardShown()
 
-        vm.uiState.value.closedCardId.shouldBeNull()
+        vm.uiState.value.cardToArchive.shouldBeNull()
+    }
+
+    @Test
+    fun `given a row with one slot left, when its wish is achieved, then that row is celebrated`() = runTest(dispatcher) {
+        openCards.value = listOf(card("c1", marked = 0..3))
+        val vm = viewModel()
+        vm.onWishClick(wishes(25)[4], onCard)
+
+        vm.onWishAction(WishAction.Achieve)
+
+        vm.uiState.value.bingo?.lines shouldBe listOf(BingoLine((0..4).toList()))
+    }
+
+    @Test
+    fun `given a completed row, when a column is completed, then only the column is celebrated`() = runTest(dispatcher) {
+        openCards.value = listOf(card("c1", marked = (0..5) + 10 + 15))
+        val vm = viewModel()
+        vm.onWishClick(wishes(25)[20], onCard)
+
+        vm.onWishAction(WishAction.Achieve)
+
+        vm.uiState.value.bingo?.lines shouldBe listOf(BingoLine(listOf(0, 5, 10, 15, 20)))
+    }
+
+    @Test
+    fun `given a wish that completes no line, when it is achieved, then nothing is celebrated`() = runTest(dispatcher) {
+        openCards.value = listOf(card("c1", marked = 0..2))
+        val vm = viewModel()
+        vm.onWishClick(wishes(25)[4], onCard)
+
+        vm.onWishAction(WishAction.Achieve)
+
+        vm.uiState.value.bingo.shouldBeNull()
+    }
+
+    @Test
+    fun `given a flipped card, when a line is completed, then its front is shown`() = runTest(dispatcher) {
+        openCards.value = listOf(card("c1", marked = 0..3))
+        val vm = viewModel()
+        vm.onFlipCard(BingoCardId("c1"))
+        vm.onWishClick(wishes(25)[4], onCard)
+
+        vm.onWishAction(WishAction.Achieve)
+
+        vm.uiState.value.flippedCardIds shouldBe emptySet()
+    }
+
+    @Test
+    fun `given storing the wish fails, when a line would be completed, then nothing is celebrated`() = runTest(dispatcher) {
+        everySuspend { markDone.invoke(any()) } throws IllegalStateException("disk full")
+        openCards.value = listOf(card("c1", marked = 0..3))
+        val vm = viewModel()
+        vm.onWishClick(wishes(25)[4], onCard)
+
+        vm.onWishAction(WishAction.Achieve)
+
+        vm.uiState.value.bingo.shouldBeNull()
+    }
+
+    @Test
+    fun `given the last slot closes a card, when it leaves the open cards, then it keeps its page while celebrated`() = runTest(dispatcher) {
+        val vm = achieveLastSlot()
+
+        vm.uiState.value.cards.map { it.id.value } shouldBe listOf("c1", "c2")
+    }
+
+    @Test
+    fun `given the last slot closes a card, when it is still celebrated, then it is not to be shown as closed yet`() = runTest(dispatcher) {
+        val vm = achieveLastSlot()
+
+        vm.uiState.value.cardToArchive.shouldBeNull()
+    }
+
+    @Test
+    fun `given the last slot closes a card, when the celebration ends, then the screen is told to show the closed card`() = runTest(dispatcher) {
+        val vm = achieveLastSlot()
+
+        vm.onBingoDismissed()
+
+        vm.uiState.value.cardToArchive shouldBe BingoCardId("c1")
+    }
+
+    @Test
+    fun `given the last slot closes a card, when it is still celebrated, then the carousel starts on it`() = runTest(dispatcher) {
+        val vm = achieveLastSlot()
+
+        vm.onPositionChange(HomePosition.NextCard)
+
+        vm.uiState.value.positionPage shouldBe 0
+    }
+
+    @Test
+    fun `given the carousel rests on a closed card, when it has been shown, then the next one takes its place`() = runTest(dispatcher) {
+        val vm = achieveLastSlot()
+        vm.onBingoDismissed()
+        vm.onPositionChange(HomePosition.Card(BingoCardId("c1")))
+
+        vm.onClosedCardShown()
+
+        vm.uiState.value.position shouldBe HomePosition.Card(BingoCardId("c2"))
+    }
+
+    @Test
+    fun `given a closed card on its page, when it has been shown, then it leaves the carousel`() = runTest(dispatcher) {
+        val vm = achieveLastSlot()
+        vm.onBingoDismissed()
+
+        vm.onClosedCardShown()
+
+        vm.uiState.value.cards.map { it.id.value } shouldBe listOf("c2")
     }
 
     @Test
@@ -873,6 +1008,19 @@ class HomeViewModelTest {
     private val now = Instant.fromEpochMilliseconds(0)
     private val onCard = WishPlace.Card(BingoCardId("c1"), number = 1)
 
+    /** Of two cards, the first one gets its last slot marked, and closes. */
+    private fun achieveLastSlot(): HomeViewModel {
+        everySuspend { markDone.invoke(any()) } calls {
+            openCards.value = listOf(card("c2", number = 2))
+            BingoCardId("c1")
+        }
+        openCards.value = listOf(card("c1", marked = 0..23), card("c2", number = 2))
+        return viewModel().apply {
+            onWishClick(wishes(25)[24], onCard)
+            onWishAction(WishAction.Achieve)
+        }
+    }
+
     private fun viewModel() = HomeViewModel(
         getOpenCards,
         getUnassigned,
@@ -891,14 +1039,15 @@ class HomeViewModelTest {
 
     private fun wish(status: WishStatus): Wish = wishes(1).first().copy(status = status)
 
-    private fun card(id: String): BingoCard = BingoCard(
+    private fun card(id: String, number: Int = 1, marked: Iterable<Int> = emptyList()): BingoCard = BingoCard(
         id = BingoCardId(id),
-        number = 1,
+        number = number,
         label = null,
         createdAt = Instant.fromEpochMilliseconds(0),
         closedAt = null,
         slots = wishes(BingoCard.SLOT_COUNT).mapIndexed { position, wish ->
-            BingoSlot(position = position, wish = wish, status = SlotStatus.Unmarked)
+            val status = if (position in marked) SlotStatus.Marked(Instant.fromEpochMilliseconds(0)) else SlotStatus.Unmarked
+            BingoSlot(position = position, wish = wish, status = status)
         },
     )
 

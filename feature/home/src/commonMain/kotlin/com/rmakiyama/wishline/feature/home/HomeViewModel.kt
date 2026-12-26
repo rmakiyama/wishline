@@ -6,9 +6,11 @@ import com.rmakiyama.wishline.core.ui.component.CARD_LABEL_MAX_LENGTH
 import com.rmakiyama.wishline.core.ui.component.WishAction
 import com.rmakiyama.wishline.domain.BingoCard
 import com.rmakiyama.wishline.domain.BingoCardId
+import com.rmakiyama.wishline.domain.BingoLine
 import com.rmakiyama.wishline.domain.HomePosition
 import com.rmakiyama.wishline.domain.UnassignedWish
 import com.rmakiyama.wishline.domain.Wish
+import com.rmakiyama.wishline.domain.WishId
 import com.rmakiyama.wishline.domain.WishStatus
 import com.rmakiyama.wishline.usecase.AddWishUseCase
 import com.rmakiyama.wishline.usecase.ChangeBingoCardLabelUseCase
@@ -37,6 +39,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlin.time.Clock
 
 @ContributesIntoMap(AppScope::class)
 @ViewModelKey
@@ -75,7 +78,7 @@ class HomeViewModel(
                 knownIds = cards.mapTo(mutableSetOf()) { it.id }
                 _uiState.update { state ->
                     state.copy(
-                        cards = cards,
+                        openCards = cards,
                         createdCardId = created?.id ?: state.createdCardId,
                         position = state.positionAmong(cards),
                         // A card can close while its dialog is up, and then there is nothing left to act on.
@@ -198,15 +201,41 @@ class HomeViewModel(
         if (action !in sheet.actions) return
         _uiState.update { it.copy(sheet = null) }
         val id = sheet.wish.id
-        write {
-            when (action) {
-                WishAction.Achieve -> markWishDoneUseCase(id)?.let(::onCardClosed)
-                WishAction.UndoAchieve -> restoreWishUseCase(id)
-                WishAction.Someday -> markWishSomedayUseCase(id)
-                WishAction.Restore -> restoreWishUseCase(id)
-                WishAction.Delete -> deleteWishUseCase(id)
+        when (action) {
+            WishAction.Achieve -> achieve(id, sheet.place)
+            WishAction.UndoAchieve -> write { restoreWishUseCase(id) }
+            WishAction.Someday -> write { markWishSomedayUseCase(id) }
+            WishAction.Restore -> write { restoreWishUseCase(id) }
+            WishAction.Delete -> write { deleteWishUseCase(id) }
+        }
+    }
+
+    /** Holds the card as marked before it is stored: the last slot also closes it, taking it off the list. */
+    private fun achieve(id: WishId, place: WishPlace) {
+        val card = (place as? WishPlace.Card)?.let { _uiState.value.card(it.id) }
+        val marked = card?.marking(id, Clock.System.now())
+        val lines = marked?.completedLines().orEmpty() - card?.completedLines().orEmpty().toSet()
+        if (marked != null && lines.isNotEmpty()) {
+            _uiState.update {
+                it.copy(
+                    bingo = Bingo(marked, lines),
+                    // The lines are drawn on the front only.
+                    flippedCardIds = it.flippedCardIds - marked.id,
+                    closingCard = marked.takeIf(BingoCard::isFullyMarked),
+                )
             }
         }
+        viewModelScope.launch {
+            runCatching { markWishDoneUseCase(id) }
+                .onSuccess { closedId ->
+                    _uiState.update { if (closedId != null) it.copy(closedCardId = closedId) else it.keepingOpen(card?.id) }
+                }
+                .onFailure { _uiState.update { it.copy(bingo = it.bingo?.takeIf { bingo -> bingo.card.id != card?.id }).keepingOpen(card?.id) } }
+        }
+    }
+
+    fun onBingoDismissed() {
+        _uiState.update { it.copy(bingo = null) }
     }
 
     fun onCloseCardClick(id: BingoCardId) {
@@ -215,24 +244,21 @@ class HomeViewModel(
 
     fun onConfirmClose() {
         val dialog = _uiState.value.cardDialog as? CardDialog.CloseConfirm ?: return
-        _uiState.update { it.copy(cardDialog = null) }
-        write {
-            closeBingoCardUseCase(dialog.cardId)
-            onCardClosed(dialog.cardId)
+        _uiState.update { it.copy(cardDialog = null, closingCard = it.card(dialog.cardId)) }
+        viewModelScope.launch {
+            runCatching { closeBingoCardUseCase(dialog.cardId) }
+                .onSuccess { _uiState.update { it.copy(closedCardId = dialog.cardId) } }
+                .onFailure { _uiState.update { it.keepingOpen(dialog.cardId) } }
         }
     }
 
-    private fun onCardClosed(id: BingoCardId) {
-        _uiState.update { it.copy(closedCardId = id) }
-    }
-
     fun onClosedCardShown() {
-        _uiState.update { it.copy(closedCardId = null) }
+        _uiState.update(HomeUiState::withoutClosedCard)
     }
 
     fun onEditLabelClick(id: BingoCardId) {
         _uiState.update { state ->
-            val label = state.cards.firstOrNull { it.id == id }?.label.orEmpty()
+            val label = state.card(id)?.label.orEmpty()
             state.copy(cardDialog = CardDialog.EditLabel(id, input = label))
         }
     }
@@ -266,7 +292,7 @@ class HomeViewModel(
 }
 
 data class HomeUiState(
-    val cards: List<BingoCard> = emptyList(),
+    private val openCards: List<BingoCard> = emptyList(),
     val nextCard: NextCardUiState = NextCardUiState(),
     /**
      * Set when a card appears in the stream, so the screen can shuffle it in. A card only appears by
@@ -277,11 +303,11 @@ data class HomeUiState(
     val filledCard: NextCardUiState? = null,
     /** Where the carousel last rested. Null when it never has, so there is nowhere to return to. */
     val position: HomePosition? = null,
-    /**
-     * Set when a card is closed from this screen, so that it can be shown in the archive. A card
-     * closed from another screen does not count: HOME would open it on some later visit.
-     */
-    val closedCardId: BingoCardId? = null,
+    /** Set while the lines a wish just completed are being celebrated. */
+    val bingo: Bingo? = null,
+    /** A card being closed from this screen, kept here until the archive has taken over. */
+    private val closingCard: BingoCard? = null,
+    private val closedCardId: BingoCardId? = null,
     val flippedCardIds: Set<BingoCardId> = emptySet(),
     val sheet: WishSheetState? = null,
     val cardDialog: CardDialog? = null,
@@ -295,12 +321,22 @@ data class HomeUiState(
      */
     val isLoaded: Boolean get() = cardsLoaded && wishesLoaded && positionLoaded
 
-    /** The page [position] is on, or the first page once its card is no longer open. */
+    /** Stays as it is on its page while an effect plays on it, even when storing the change closes it. */
+    private val heldCard: BingoCard? = bingo?.card ?: closingCard
+
+    val cards: List<BingoCard> =
+        if (heldCard == null) openCards else (openCards.filter { it.id != heldCard.id } + heldCard).sortedBy { it.number }
+
+    /**
+     * The page [position] is on, or the first page once its card is no longer open. A held card comes
+     * first: what is still to be shown of it is not to be missed for having left the screen.
+     */
     val positionPage: Int
-        get() = when (position) {
-            is HomePosition.Card -> cards.indexOfFirst { it.id == position.id }.coerceAtLeast(0)
-            HomePosition.NextCard -> cards.size
-            null -> 0
+        get() = when {
+            heldCard != null -> cards.indexOf(heldCard)
+            position is HomePosition.Card -> cards.indexOfFirst { it.id == position.id }.coerceAtLeast(0)
+            position == HomePosition.NextCard -> cards.size
+            else -> 0
         }
 
     /**
@@ -314,8 +350,29 @@ data class HomeUiState(
         return newCards.getOrNull(index)?.let { HomePosition.Card(it.id) } ?: HomePosition.NextCard
     }
 
-    val dialogCard: BingoCard? get() = cardDialog?.let { dialog -> cards.firstOrNull { it.id == dialog.cardId } }
+    /**
+     * The card to show in the archive next, once its lines have been celebrated. A card closed from
+     * another screen does not count: HOME would open it on some later visit.
+     */
+    val cardToArchive: BingoCardId? get() = closedCardId.takeIf { bingo == null }
+
+    /** On its way out, so nothing on it can be acted on any more. */
+    val isClosing: Boolean get() = closingCard != null
+
+    /** The card [id] is not closing after all. */
+    fun keepingOpen(id: BingoCardId?): HomeUiState = copy(closingCard = closingCard?.takeIf { it.id != id })
+
+    /** Once the archive has taken over from the closed card. */
+    fun withoutClosedCard(): HomeUiState =
+        copy(position = positionAmong(openCards), closingCard = null, closedCardId = null)
+
+    val dialogCard: BingoCard? get() = cardDialog?.let { card(it.cardId) }
+
+    fun card(id: BingoCardId): BingoCard? = cards.firstOrNull { it.id == id }
 }
+
+/** [lines] are the ones [card] has just completed, of all it has. */
+data class Bingo(val card: BingoCard, val lines: List<BingoLine>)
 
 data class NextCardUiState(
     val wishes: List<UnassignedWish> = emptyList(),

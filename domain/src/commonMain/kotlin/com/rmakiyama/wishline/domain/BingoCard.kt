@@ -23,6 +23,14 @@ data class BingoCard(
         return BingoLine.All.filter { marked.containsAll(it.positions) }
     }
 
+    /** The card once the wish [id] is done. Marking the last slot does not close it. */
+    fun marking(id: WishId, at: Instant): BingoCard = copy(
+        slots = slots.map { slot ->
+            if (slot.wish.id != id) return@map slot
+            slot.copy(wish = slot.wish.copy(status = WishStatus.Done(at)), status = SlotStatus.Marked(at))
+        },
+    )
+
     /** What a close hands back to the next card. Done and someday wishes stay here. */
     fun wishesReturningOnClose(): List<Wish> = slots.map { it.wish }.filter { it.status is WishStatus.Planned }
 

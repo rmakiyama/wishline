@@ -11,7 +11,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import com.rmakiyama.wishline.core.ui.Res
 import com.rmakiyama.wishline.core.ui.card_default_label
@@ -28,8 +27,7 @@ fun CardFrame(
 ) {
     Column(
         modifier = modifier
-            .clip(WlTheme.shapes.extraLarge)
-            .background(WlTheme.colorScheme.surfaceContainerLow)
+            .background(WlTheme.colorScheme.surfaceContainerLow, WlTheme.shapes.extraLarge)
             .padding(
                 start = WlTheme.spacing.m,
                 top = WlTheme.spacing.s + WlTheme.spacing.xs,
