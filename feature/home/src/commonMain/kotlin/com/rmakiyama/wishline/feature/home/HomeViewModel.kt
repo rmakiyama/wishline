@@ -190,7 +190,7 @@ class HomeViewModel(
         val id = sheet.wish.id
         write {
             when (action) {
-                WishAction.Achieve -> markWishDoneUseCase(id)
+                WishAction.Achieve -> markWishDoneUseCase(id)?.let(::onCardClosed)
                 WishAction.UndoAchieve -> restoreWishUseCase(id)
                 WishAction.Someday -> markWishSomedayUseCase(id)
                 WishAction.Restore -> restoreWishUseCase(id)
@@ -206,7 +206,18 @@ class HomeViewModel(
     fun onConfirmClose() {
         val dialog = _uiState.value.cardDialog as? CardDialog.CloseConfirm ?: return
         _uiState.update { it.copy(cardDialog = null) }
-        write { closeBingoCardUseCase(dialog.cardId) }
+        write {
+            closeBingoCardUseCase(dialog.cardId)
+            onCardClosed(dialog.cardId)
+        }
+    }
+
+    private fun onCardClosed(id: BingoCardId) {
+        _uiState.update { it.copy(closedCardId = id) }
+    }
+
+    fun onClosedCardShown() {
+        _uiState.update { it.copy(closedCardId = null) }
     }
 
     fun onEditLabelClick(id: BingoCardId) {
@@ -254,6 +265,11 @@ data class HomeUiState(
     val createdCardId: BingoCardId? = null,
     /** Where the carousel last rested. Null when it never has, so there is nowhere to return to. */
     val position: HomePosition? = null,
+    /**
+     * Set when a card is closed from this screen, so that it can be shown in the archive. A card
+     * closed from another screen does not count: HOME would open it on some later visit.
+     */
+    val closedCardId: BingoCardId? = null,
     val flippedCardIds: Set<BingoCardId> = emptySet(),
     val sheet: WishSheetState? = null,
     val cardDialog: CardDialog? = null,

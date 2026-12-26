@@ -72,7 +72,9 @@ class HomeViewModelTest {
         everySuspend { invoke(any()) } returns BingoCardId("card-1")
     }
     private val changeTitle = mock<ChangeWishTitleUseCase>(MockMode.autoUnit)
-    private val markDone = mock<MarkWishDoneUseCase>(MockMode.autoUnit)
+    private val markDone = mock<MarkWishDoneUseCase> {
+        everySuspend { invoke(any()) } returns null
+    }
     private val markSomeday = mock<MarkWishSomedayUseCase>(MockMode.autoUnit)
     private val restore = mock<RestoreWishUseCase>(MockMode.autoUnit)
     private val delete = mock<DeleteWishUseCase>(MockMode.autoUnit)
@@ -640,6 +642,62 @@ class HomeViewModelTest {
         vm.onConfirmClose()
 
         vm.uiState.value.cardDialog.shouldBeNull()
+    }
+
+    @Test
+    fun `given the close confirmation, when it is confirmed, then the screen is told to show the closed card`() = runTest(dispatcher) {
+        openCards.value = listOf(card("c1"))
+        val vm = viewModel()
+        vm.onCloseCardClick(BingoCardId("c1"))
+
+        vm.onConfirmClose()
+
+        vm.uiState.value.closedCardId shouldBe BingoCardId("c1")
+    }
+
+    @Test
+    fun `given closing fails, when close is confirmed, then no card is to be shown as closed`() = runTest(dispatcher) {
+        everySuspend { closeCard.invoke(any()) } throws IllegalStateException("disk full")
+        openCards.value = listOf(card("c1"))
+        val vm = viewModel()
+        vm.onCloseCardClick(BingoCardId("c1"))
+
+        vm.onConfirmClose()
+
+        vm.uiState.value.closedCardId.shouldBeNull()
+    }
+
+    @Test
+    fun `given the last slot of a card, when it is achieved, then the screen is told to show the closed card`() = runTest(dispatcher) {
+        everySuspend { markDone.invoke(any()) } returns BingoCardId("c1")
+        val vm = viewModel()
+        vm.onWishClick(wishes(1).first(), onCard)
+
+        vm.onWishAction(WishAction.Achieve)
+
+        vm.uiState.value.closedCardId shouldBe BingoCardId("c1")
+    }
+
+    @Test
+    fun `given a card closes elsewhere, then no card is to be shown as closed`() = runTest(dispatcher) {
+        openCards.value = listOf(card("c1"))
+        val vm = viewModel()
+
+        openCards.value = emptyList()
+
+        vm.uiState.value.closedCardId.shouldBeNull()
+    }
+
+    @Test
+    fun `given a closed card has been shown, then it is not asked to show it again`() = runTest(dispatcher) {
+        openCards.value = listOf(card("c1"))
+        val vm = viewModel()
+        vm.onCloseCardClick(BingoCardId("c1"))
+        vm.onConfirmClose()
+
+        vm.onClosedCardShown()
+
+        vm.uiState.value.closedCardId.shouldBeNull()
     }
 
     @Test

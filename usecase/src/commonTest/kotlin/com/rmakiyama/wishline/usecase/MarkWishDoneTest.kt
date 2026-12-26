@@ -16,6 +16,7 @@ import dev.mokkery.verify.VerifyMode.Companion.exactly
 import dev.mokkery.verify.VerifyMode.Companion.not
 import dev.mokkery.verify.VerifyMode.Companion.order
 import dev.mokkery.verifySuspend
+import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 
@@ -44,6 +45,13 @@ class MarkWishDoneTest {
         markDone(WishId("w1"))
 
         verifySuspend(exactly(1)) { bingoCardRepository.close(BingoCardId("c1"), any()) }
+    }
+
+    @Test
+    fun `given the wish was the last unmarked slot, when it is marked done, then the closed card is returned`() = runTest {
+        everySuspend { wishQueries.fullyMarkedOpenCardId(WishId("w1")) } returns BingoCardId("c1")
+
+        markDone(WishId("w1")) shouldBe BingoCardId("c1")
     }
 
     @Test

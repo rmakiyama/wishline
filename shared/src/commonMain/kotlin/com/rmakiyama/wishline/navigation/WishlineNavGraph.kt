@@ -18,6 +18,7 @@ import androidx.navigation3.ui.NavDisplay
 import com.rmakiyama.wishline.AppViewModel
 import com.rmakiyama.wishline.core.ui.component.WlBottomBar
 import com.rmakiyama.wishline.designsystem.theme.WlTheme
+import com.rmakiyama.wishline.feature.archive.navigation.archiveDetailEntry
 import com.rmakiyama.wishline.feature.archive.navigation.archiveEntry
 import com.rmakiyama.wishline.feature.home.navigation.homeEntry
 import com.rmakiyama.wishline.feature.home.navigation.selectionEntry
@@ -80,6 +81,10 @@ private fun WishlineNavGraph(startRoute: Route) {
                     onSelectClick = {
                         if (backStack.lastOrNull() != SelectionRoute) backStack.add(SelectionRoute)
                     },
+                    // On top of HOME rather than the archive, so back returns to the cards still open.
+                    onCardClosed = { id ->
+                        if (backStack.lastOrNull() == HomeRoute) backStack.add(ArchiveDetailRoute(id.value))
+                    },
                 )
                 // HOME stays below, so leaving lands on it; a new card scrolls into view there.
                 selectionEntry(
@@ -88,7 +93,17 @@ private fun WishlineNavGraph(startRoute: Route) {
                     },
                 )
                 poolEntry()
-                archiveEntry()
+                // Guarded like the selection above.
+                archiveEntry(
+                    onCardClick = { id ->
+                        if (backStack.lastOrNull() == ArchiveRoute) backStack.add(ArchiveDetailRoute(id.value))
+                    },
+                )
+                archiveDetailEntry(
+                    onBack = {
+                        if (backStack.lastOrNull() is ArchiveDetailRoute) backStack.removeLastOrNull()
+                    },
+                )
             },
         )
     }
