@@ -182,6 +182,28 @@ class HomeViewModelTest {
     }
 
     @Test
+    fun `when a new card appears, then no position is saved before it has been shown`() = runTest(dispatcher) {
+        everySuspend { getLastPosition.invoke() } returns HomePosition.NextCard
+        val vm = viewModel()
+
+        openCards.value = listOf(card("c1"))
+
+        vm.uiState.value.createdCardId shouldBe BingoCardId("c1")
+        verifySuspend(not) { savePosition.invoke(any()) }
+    }
+
+    @Test
+    fun `given the user stayed on the next card, when a new card counts as shown, then the next card is saved`() = runTest(dispatcher) {
+        everySuspend { getLastPosition.invoke() } returns HomePosition.NextCard
+        val vm = viewModel()
+        openCards.value = listOf(card("c1"))
+
+        vm.onCreatedCardShown()
+
+        verifySuspend(exactly(1)) { savePosition.invoke(HomePosition.NextCard) }
+    }
+
+    @Test
     fun `given saving a position fails, when the carousel rests elsewhere, then the next one is still saved`() = runTest(dispatcher) {
         everySuspend { savePosition.invoke(HomePosition.NextCard) } throws IllegalStateException("disk full")
         val vm = viewModel()

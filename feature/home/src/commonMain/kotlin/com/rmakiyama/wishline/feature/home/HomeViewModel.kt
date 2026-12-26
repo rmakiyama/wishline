@@ -96,9 +96,14 @@ class HomeViewModel(
             val last = getLastHomePositionUseCase()
             _uiState.update { it.copy(position = last, positionLoaded = true) }
             // Saved one at a time, so an earlier position can never land on top of a later one.
-            _uiState.map { it.position }.distinctUntilChanged().drop(1).collect { position ->
-                if (position != null) runCatching { saveHomePositionUseCase(position) }
-            }
+            // Creating a card stores that card as the position, so nothing is saved until it has been
+            // shown, and then even a position that never changed here is saved again.
+            _uiState.map { it.position to it.createdCardId }.distinctUntilChanged().drop(1)
+                .collect { (position, createdCardId) ->
+                    if (position != null && createdCardId == null) {
+                        runCatching { saveHomePositionUseCase(position) }
+                    }
+                }
         }
     }
 
