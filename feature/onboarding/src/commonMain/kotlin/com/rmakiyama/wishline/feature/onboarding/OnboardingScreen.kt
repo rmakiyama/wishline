@@ -7,9 +7,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -36,6 +38,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -52,6 +55,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.PathBuilder
 import androidx.compose.ui.graphics.vector.path
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
@@ -324,15 +328,26 @@ private fun Footer(
                 onClick = onFinish,
                 enabled = uiState.canStart,
             )
-            TextButton(onClick = onFinish, enabled = !uiState.isSubmitting) {
-                Text(
-                    text = stringResource(Res.string.onboarding_later),
-                    style = WlTheme.typography.labelLarge,
-                    color = WlTheme.colorScheme.onSurfaceVariant,
-                )
+            // On a small phone the keyboard would leave no room to see a single wish. "あとで" can go
+            // once there is one, because "はじめる" does the same from then on.
+            if (uiState.wishes.isEmpty() || !isKeyboardShown()) {
+                TextButton(onClick = onFinish, enabled = !uiState.isSubmitting) {
+                    Text(
+                        text = stringResource(Res.string.onboarding_later),
+                        style = WlTheme.typography.labelLarge,
+                        color = WlTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
     }
+}
+
+@Composable
+private fun isKeyboardShown(): Boolean {
+    val ime = WindowInsets.ime
+    val density = LocalDensity.current
+    return remember(ime, density) { derivedStateOf { ime.getBottom(density) > 0 } }.value
 }
 
 @Composable
