@@ -32,9 +32,9 @@ data class BingoCard(
 }
 
 /**
- * A slot keeps its position and wish for the life of the card. Only [status] moves, and only while
- * the card is open, so a closed card keeps the marks it ended with. The wish it shows is the wish
- * as it is now.
+ * A slot keeps its position and wish for the life of the card. While the card is open, [status] moves
+ * and [wish] is the wish as it is now. A closed card is a record: both stay as they were at the close,
+ * whatever happens to the wish afterwards.
  */
 data class BingoSlot(
     val position: Int,

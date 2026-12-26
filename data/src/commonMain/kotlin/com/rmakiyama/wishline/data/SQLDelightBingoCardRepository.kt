@@ -77,7 +77,10 @@ class SQLDelightBingoCardRepository(
     }
 }
 
-/** Shared shape of `selectOpenSlots` and `selectClosedSlots`, which differ only in their filter. */
+/**
+ * Shared shape of `selectOpenSlots` and `selectClosedSlots`. The first reads the wish as it is now,
+ * the second as it was when the card closed.
+ */
 internal data class CardSlotRow(
     val cardId: String,
     val cardNumber: Long,

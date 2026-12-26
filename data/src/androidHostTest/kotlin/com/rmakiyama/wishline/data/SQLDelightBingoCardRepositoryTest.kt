@@ -138,14 +138,101 @@ class SQLDelightBingoCardRepositoryTest {
     }
 
     @Test
-    fun `given a closed card, then its slots show the wish as it is today`() = runTest {
+    fun `given a closed card, when one of its wishes changes status later, then its slot keeps the status at the close`() = runTest {
+        givenAnOpenCard("c1", givenWishes(25))
+        wishRepository.changeStatus(WishId("w0"), WishStatus.Someday(at(3)))
+        cardRepository.close(cardId("c1"), at(4))
+
+        wishRepository.changeStatus(WishId("w0"), WishStatus.Planned(at(5)))
+
+        cardRepository.getClosedCardsStream().first().single()
+            .slots.first().wish.status shouldBe WishStatus.Someday(at(3))
+    }
+
+    @Test
+    fun `given a closed card, when one of its wishes is renamed later, then its slot keeps the title at the close`() = runTest {
+        givenAnOpenCard("c1", givenWishes(25))
+        wishRepository.changeTitle(WishId("w0"), "renamed before", at(3))
+        cardRepository.close(cardId("c1"), at(4))
+
+        wishRepository.changeTitle(WishId("w0"), "renamed after", at(5))
+
+        cardRepository.getClosedCardsStream().first().single()
+            .slots.first().wish.title shouldBe "renamed before"
+    }
+
+    @Test
+    fun `given the last slot is marked at the moment the card closes, then that wish is done on the card`() = runTest {
+        givenAnOpenCard("c1", givenWishes(25))
+        wishRepository.changeStatus(WishId("w0"), WishStatus.Done(at(3)))
+
+        cardRepository.close(cardId("c1"), at(3))
+
+        cardRepository.getClosedCardsStream().first().single()
+            .slots.first().wish.status shouldBe WishStatus.Done(at(3))
+    }
+
+    @Test
+    fun `given two changes at the same moment before the close, then the slot keeps the later one`() = runTest {
+        givenAnOpenCard("c1", givenWishes(25))
+        wishRepository.changeTitle(WishId("w0"), "first", at(3))
+        wishRepository.changeTitle(WishId("w0"), "second", at(3))
+
+        cardRepository.close(cardId("c1"), at(3))
+
+        cardRepository.getClosedCardsStream().first().single()
+            .slots.first().wish.title shouldBe "second"
+    }
+
+    @Test
+    fun `given two status changes at the same moment before the close, then the slot keeps the later one`() = runTest {
+        givenAnOpenCard("c1", givenWishes(25))
+        wishRepository.changeStatus(WishId("w0"), WishStatus.Someday(at(3)))
+        wishRepository.changeStatus(WishId("w0"), WishStatus.Planned(at(3)))
+
+        cardRepository.close(cardId("c1"), at(3))
+
+        cardRepository.getClosedCardsStream().first().single()
+            .slots.first().wish.status shouldBe WishStatus.Planned(at(3))
+    }
+
+    @Test
+    fun `given a wish closed on two cards, when it was renamed in between, then each card keeps its own title`() = runTest {
+        val placed = givenWishes(25)
+        givenAnOpenCard("c1", placed)
+        cardRepository.close(cardId("c1"), at(3))
+        wishRepository.changeTitle(WishId("w0"), "renamed", at(4))
+        givenAnOpenCard("c2", placed)
+
+        cardRepository.close(cardId("c2"), at(5))
+
+        cardRepository.getClosedCardsStream().first()
+            .map { it.slots.first().wish.title } shouldContainExactly listOf("renamed", "wish 0")
+    }
+
+    @Test
+    fun `given the clock was set back before the close, then every slot shows its wish as it is now`() = runTest {
+        givenAnOpenCard("c1", givenWishes(25))
+
+        cardRepository.close(cardId("c1"), at(-100))
+
+        cardRepository.getClosedCardsStream().first().single()
+            .slots.map { it.wish.title } shouldContainExactly (0 until 25).map { "wish $it" }
+    }
+
+    @Test
+    fun `given the closed cards are observed, when a label changes, then they emit again`() = runTest {
         givenAnOpenCard("c1", givenWishes(25))
         cardRepository.close(cardId("c1"), at(3))
 
-        wishRepository.changeStatus(WishId("w0"), WishStatus.Done(at(4)))
+        cardRepository.getClosedCardsStream().test {
+            awaitItem().single().label shouldBe null
 
-        cardRepository.getClosedCardsStream().first().single()
-            .slots.first().wish.status shouldBe WishStatus.Done(at(4))
+            cardRepository.changeLabel(cardId("c1"), "spring")
+
+            awaitItem().single().label shouldBe "spring"
+            cancelAndIgnoreRemainingEvents()
+        }
     }
 
     @Test

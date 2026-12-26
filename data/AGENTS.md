@@ -8,7 +8,7 @@ Queries (`SQLDelightWishQueries`) answer the questions whose answer is not an ag
 
 Current state is read straight from its own tables, never derived from events: Home renders every slot of every open card, so that read has to stay a plain query.
 
-`wish_status_change` and `wish_title_change` are append-only and keep every status and title a wish has had, including undone ones. Nothing reads them yet — they are there for a future history view and for analysis.
+`wish_status_change` and `wish_title_change` are append-only and keep every status and title a wish has had, including undone ones. A closed card reads from them what its wishes were at the close; the rest is there for a future history view and for analysis.
 
 - Changing a wish's status or title writes the event and updates the current state in one transaction
 - Cards have no event table. Creating, closing and relabelling a card touch only the card's own rows
@@ -16,7 +16,9 @@ Current state is read straight from its own tables, never derived from events: H
 
 ## What a closed card keeps
 
-Closing a card stops its slots from moving, so the marks it ended with are frozen. Everything else in a slot is read from the wish as it is today, including its title.
+A closed card is a record of the moment it closed. Its marks stop moving, and the title and status of each wish are the last ones recorded up to `closed_at`, so later changes to a wish do not reach it. Nothing is copied at the close: `selectClosedSlots` looks the values up in the history tables. Both sides are device clock times, so a clock set back around the close can pick a neighbouring value; that is accepted.
+
+The label is the exception. It names the card rather than a wish, and can still be changed.
 
 ## SQLDelight
 

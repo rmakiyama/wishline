@@ -25,6 +25,8 @@ JOIN wish ON wish.id = bingo_slot.wish_id
 WHERE bingo_card.closed_at IS NULL
 ORDER BY bingo_card.created_at ASC, bingo_card.rowid ASC, bingo_slot.position ASC;
 
+-- The wish as it was when the card closed. A device clock can be set back, which can leave nothing
+-- recorded before the close; the slot must not disappear then, so the wish as it is now stands in.
 selectClosedSlots:
 SELECT bingo_card.id AS card_id,
        bingo_card.number AS card_number,
@@ -34,13 +36,23 @@ SELECT bingo_card.id AS card_id,
        bingo_slot.position AS slot_position,
        bingo_slot.marked_at AS slot_marked_at,
        wish.id AS wish_id,
-       wish.title AS wish_title,
-       wish.status AS wish_status,
-       wish.status_at AS wish_status_at,
+       coalesce(title_at_close.title, wish.title) AS wish_title,
+       coalesce(status_at_close.status, wish.status) AS wish_status,
+       coalesce(status_at_close.changed_at, wish.status_at) AS wish_status_at,
        wish.created_at AS wish_created_at
 FROM bingo_card
 JOIN bingo_slot ON bingo_slot.bingo_card_id = bingo_card.id
 JOIN wish ON wish.id = bingo_slot.wish_id
+LEFT JOIN wish_title_change AS title_at_close ON title_at_close.id = (
+    SELECT id FROM wish_title_change
+    WHERE wish_id = wish.id AND changed_at <= bingo_card.closed_at
+    ORDER BY changed_at DESC, rowid DESC LIMIT 1
+)
+LEFT JOIN wish_status_change AS status_at_close ON status_at_close.id = (
+    SELECT id FROM wish_status_change
+    WHERE wish_id = wish.id AND changed_at <= bingo_card.closed_at
+    ORDER BY changed_at DESC, rowid DESC LIMIT 1
+)
 WHERE bingo_card.closed_at IS NOT NULL
 ORDER BY bingo_card.closed_at DESC, bingo_card.rowid DESC, bingo_slot.position ASC;
 
