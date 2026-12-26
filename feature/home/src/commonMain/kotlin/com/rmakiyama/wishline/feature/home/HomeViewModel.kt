@@ -2,6 +2,7 @@ package com.rmakiyama.wishline.feature.home
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.rmakiyama.wishline.core.ui.component.CARD_LABEL_MAX_LENGTH
 import com.rmakiyama.wishline.core.ui.component.WishAction
 import com.rmakiyama.wishline.domain.BingoCard
 import com.rmakiyama.wishline.domain.BingoCardId
@@ -213,7 +214,7 @@ class HomeViewModel(
     fun onLabelInputChange(value: String) {
         _uiState.update { state ->
             val dialog = state.cardDialog as? CardDialog.EditLabel ?: return@update state
-            state.copy(cardDialog = dialog.copy(input = value.take(LABEL_MAX_LENGTH)))
+            state.copy(cardDialog = dialog.copy(input = value.take(CARD_LABEL_MAX_LENGTH)))
         }
     }
 
@@ -237,9 +238,6 @@ class HomeViewModel(
         }
     }
 }
-
-/** An upper bound on what is stored: the header ellipsizes, but a label nobody can read is still a label. */
-private const val LABEL_MAX_LENGTH = 30
 
 data class HomeUiState(
     val cards: List<BingoCard> = emptyList(),
