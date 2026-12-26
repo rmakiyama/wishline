@@ -1,5 +1,8 @@
 package com.rmakiyama.wishline.core.ui.component
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -11,18 +14,23 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.lerp
+import androidx.compose.ui.geometry.toRect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -30,8 +38,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.util.lerp
 import com.rmakiyama.wishline.designsystem.theme.WlTheme
 import kotlin.time.Instant
 
@@ -52,8 +64,10 @@ data class BingoCell(
 
 /**
  * A 5×5 bingo grid. [cells] are in row-major order and [completedLines] list the positions of each
- * completed line; a capsule is drawn under those cells. [cellModifier] goes around a whole cell, so
- * a caller can move it.
+ * completed line; a capsule is drawn under those cells.
+ *
+ * The rest lets a caller animate the grid. [cellModifier] goes around a whole cell. [lineLook] is read
+ * while drawing, so it can change every frame without recomposing.
  */
 @Composable
 fun BingoGrid(
@@ -61,16 +75,29 @@ fun BingoGrid(
     completedLines: List<List<Int>>,
     modifier: Modifier = Modifier,
     cellModifier: (position: Int) -> Modifier = { Modifier },
+    lineLook: (positions: List<Int>) -> BingoLineLook = { BingoLineLook() },
     onCellClick: ((position: Int) -> Unit)? = null,
 ) {
     require(cells.size == SIZE * SIZE) { "A bingo grid takes ${SIZE * SIZE} cells, was ${cells.size}" }
     val gap = 6.dp
     val lineColor = WlTheme.extendedColors.line
+    val rimColor = WlTheme.colorScheme.surface
     BoxWithConstraints(modifier = modifier) {
         val cellSize = (maxWidth - gap * (SIZE - 1)) / SIZE
         Column(
             modifier = Modifier.drawBehind {
-                drawLines(completedLines, cellSize.toPx(), gap.toPx(), outset = 5.dp.toPx(), color = lineColor)
+                val cell = cellSize.toPx()
+                val outset = 5.dp.toPx()
+                fun draw(line: List<Int>, progress: Float, reach: Dp, color: Color) =
+                    drawCapsule(line, progress, cell, gap.toPx(), outset + reach.toPx(), color)
+                // Lit lines last, so that their rim lies over the lines they cross.
+                completedLines.map { it to lineLook(it) }.sortedBy { (_, look) -> look.glow }.forEach { (line, look) ->
+                    if (look.glow > 0f) {
+                        GlowReaches.forEach { draw(line, look.progress, it, lineColor.copy(alpha = GLOW_ALPHA * look.glow)) }
+                        draw(line, look.progress, 4.dp, rimColor.copy(alpha = look.glow))
+                    }
+                    draw(line, look.progress, 0.dp, lineColor.copy(alpha = look.alpha))
+                }
             },
             verticalArrangement = Arrangement.spacedBy(gap),
         ) {
@@ -90,6 +117,17 @@ fun BingoGrid(
     }
 }
 
+/** Stacked to fade outwards. A real blur would be redrawn on every frame of the animation. */
+private val GlowReaches = (24 downTo 6 step 2).map { it.dp }
+private const val GLOW_ALPHA = 0.06f
+
+/**
+ * How the capsule of a completed line is drawn. [progress] is how much of it there is, from its first
+ * cell on, and [glow] how strongly it is lit. All from 0 to 1.
+ */
+@Immutable
+data class BingoLineLook(val progress: Float = 1f, val glow: Float = 0f, val alpha: Float = 1f)
+
 /** A [BingoGrid] too small for titles: only the marks and the completed lines are drawn. Square. */
 @Composable
 fun BingoThumbnail(
@@ -103,7 +141,7 @@ fun BingoThumbnail(
     Canvas(modifier = modifier.aspectRatio(1f)) {
         val gap = 3.dp.toPx()
         val cellSize = (size.width - gap * (SIZE - 1)) / SIZE
-        drawLines(completedLines, cellSize, gap, outset = 2.dp.toPx(), color = lineColor)
+        completedLines.forEach { drawCapsule(it, progress = 1f, cellSize, gap, outset = 2.dp.toPx(), lineColor) }
         repeat(SIZE * SIZE) { position ->
             val marked = position in markedPositions
             drawRoundRect(
@@ -116,26 +154,35 @@ fun BingoThumbnail(
     }
 }
 
-/** [outset] is how far a capsule reaches beyond its cells. */
-private fun DrawScope.drawLines(
-    lines: List<List<Int>>,
+/** [outset] is how far the capsule reaches beyond its cells. */
+private fun DrawScope.drawCapsule(
+    positions: List<Int>,
+    progress: Float,
     cellSize: Float,
     gap: Float,
     outset: Float,
     color: Color,
 ) {
-    val step = cellSize + gap
-    val half = cellSize / 2
-    lines.forEach { positions ->
-        val first = positions.first()
-        val last = positions.last()
-        drawLine(
-            color = color,
-            start = Offset(first % SIZE * step + half, first / SIZE * step + half),
-            end = Offset(last % SIZE * step + half, last / SIZE * step + half),
-            strokeWidth = cellSize + outset * 2,
-            cap = StrokeCap.Round,
-        )
+    if (progress <= 0f) return
+    fun center(position: Int) = Offset(position % SIZE + 0.5f, position / SIZE + 0.5f) * (cellSize + gap) -
+        Offset(gap, gap) / 2f
+    val start = center(positions.first())
+    drawLine(
+        color = color,
+        start = start,
+        end = lerp(start, center(positions.last()), progress),
+        strokeWidth = cellSize + outset * 2,
+        cap = StrokeCap.Round,
+    )
+}
+
+private const val MORPH_MILLIS = 300
+
+/** From a rounded square at 0 to a circle at 1. */
+private data class CellShape(val corner: CornerSize, val roundness: Float) : Shape {
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
+        val radius = lerp(corner.toPx(size, density), size.minDimension / 2, roundness)
+        return Outline.Rounded(RoundRect(size.toRect(), CornerRadius(radius)))
     }
 }
 
@@ -147,26 +194,27 @@ private fun BingoCellView(
 ) {
     val colors = WlTheme.colorScheme
     val extended = WlTheme.extendedColors
-    val shape: Shape
-    val background: Color
-    val contentColor: Color
-    when (cell.state) {
-        BingoCellState.Unmarked -> {
-            shape = WlTheme.shapes.medium
-            background = colors.surfaceContainerHigh
-            contentColor = colors.onSurfaceVariant
-        }
-        is BingoCellState.Marked -> {
-            shape = CircleShape
-            background = extended.fill
-            contentColor = extended.onFill
-        }
-        BingoCellState.Someday -> {
-            shape = WlTheme.shapes.medium
-            background = colors.surfaceContainerLowest
-            contentColor = colors.outline
-        }
-    }
+    val roundness by animateFloatAsState(
+        targetValue = if (cell.state is BingoCellState.Marked) 1f else 0f,
+        animationSpec = tween(MORPH_MILLIS),
+    )
+    val background by animateColorAsState(
+        targetValue = when (cell.state) {
+            BingoCellState.Unmarked -> colors.surfaceContainerHigh
+            is BingoCellState.Marked -> extended.fill
+            BingoCellState.Someday -> colors.surfaceContainerLowest
+        },
+        animationSpec = tween(MORPH_MILLIS),
+    )
+    val contentColor by animateColorAsState(
+        targetValue = when (cell.state) {
+            BingoCellState.Unmarked -> colors.onSurfaceVariant
+            is BingoCellState.Marked -> extended.onFill
+            BingoCellState.Someday -> colors.outline
+        },
+        animationSpec = tween(MORPH_MILLIS),
+    )
+    val shape = CellShape(corner = WlTheme.shapes.medium.topStart, roundness = roundness)
     val dashColor = colors.outlineVariant
     Box(
         modifier = modifier

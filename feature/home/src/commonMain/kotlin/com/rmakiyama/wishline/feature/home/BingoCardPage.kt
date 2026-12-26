@@ -26,6 +26,7 @@ import com.rmakiyama.wishline.core.ui.component.BingoCell
 import com.rmakiyama.wishline.core.ui.component.BingoCellList
 import com.rmakiyama.wishline.core.ui.component.BingoCellState
 import com.rmakiyama.wishline.core.ui.component.BingoGrid
+import com.rmakiyama.wishline.core.ui.component.BingoLineLook
 import com.rmakiyama.wishline.core.ui.component.CardFlipButton
 import com.rmakiyama.wishline.core.ui.component.CardFrame
 import com.rmakiyama.wishline.core.ui.component.cardLabelText
@@ -48,6 +49,7 @@ internal fun BingoCardPage(
     onEditLabelClick: () -> Unit,
     modifier: Modifier = Modifier,
     cellModifier: (position: Int) -> Modifier = { Modifier },
+    lineLook: (positions: List<Int>) -> BingoLineLook = { BingoLineLook() },
 ) {
     // Sorted so that index equals position: the grid's lines and cell taps both address cells by position.
     val slots = remember(card) { card.slots.sortedBy { it.position } }
@@ -81,6 +83,7 @@ internal fun BingoCardPage(
                     completedLines = completedLines,
                     modifier = Modifier.aspectRatio(1f),
                     cellModifier = cellModifier,
+                    lineLook = lineLook,
                     onCellClick = { position -> onSlotClick(slots[position]) },
                 )
             }

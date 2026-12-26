@@ -24,6 +24,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -36,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.rmakiyama.wishline.core.ui.component.BingoLineLook
 import com.rmakiyama.wishline.core.ui.component.EditLabelDialog
 import com.rmakiyama.wishline.core.ui.component.WishSheet
 import com.rmakiyama.wishline.core.ui.component.WishSheetPlace
@@ -49,6 +51,7 @@ import com.rmakiyama.wishline.domain.WishStatus
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 
@@ -61,27 +64,59 @@ fun HomeScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
-    LaunchedEffect(uiState.closedCardId) {
-        uiState.closedCardId?.let {
-            onCardClosed(it)
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(uiState.cardToArchive) {
+        val id = uiState.cardToArchive ?: return@LaunchedEffect
+        lifecycle.awaitResumed()
+        onCardClosed(id)
+        // The card stays on its page until the archive covers it. Waiting to be resumed again is for
+        // going back before that, which leaves HOME on screen all along.
+        try {
+            lifecycle.currentStateFlow.first { !it.isAtLeast(Lifecycle.State.RESUMED) }
+            lifecycle.awaitResumed()
+        } finally {
             viewModel.onClosedCardShown()
         }
     }
 
-    HomeScreen(
-        uiState = uiState,
-        onInputChange = viewModel::onInputChange,
-        onAddWish = viewModel::onAddWish,
-        onCreateCard = viewModel::onCreateCard,
-        onSelectClick = onSelectClick,
-        onCreatedCardShown = viewModel::onCreatedCardShown,
-        onPositionChange = viewModel::onPositionChange,
-        onFlipCard = viewModel::onFlipCard,
-        onWishClick = viewModel::onWishClick,
-        onCloseCardClick = viewModel::onCloseCardClick,
-        onEditLabelClick = viewModel::onEditLabelClick,
-        modifier = modifier,
-    )
+    val bingo = uiState.bingo
+    val celebration = remember(bingo) { bingo?.let(::BingoCelebration) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(celebration) {
+        if (celebration == null) return@LaunchedEffect
+        lifecycle.awaitResumed()
+        celebration.play()
+    }
+    // Not played again on coming back: the card may have changed from another screen by then.
+    DisposableEffect(celebration) {
+        onDispose { if (celebration != null) viewModel.onBingoDismissed() }
+    }
+
+    Box(modifier) {
+        HomeScreen(
+            uiState = uiState,
+            celebration = celebration,
+            onInputChange = viewModel::onInputChange,
+            onAddWish = viewModel::onAddWish,
+            onCreateCard = viewModel::onCreateCard,
+            onSelectClick = onSelectClick,
+            onCreatedCardShown = viewModel::onCreatedCardShown,
+            onPositionChange = viewModel::onPositionChange,
+            onFlipCard = viewModel::onFlipCard,
+            onWishClick = viewModel::onWishClick,
+            onCloseCardClick = viewModel::onCloseCardClick,
+            onEditLabelClick = viewModel::onEditLabelClick,
+        )
+        if (bingo != null && celebration != null) {
+            BingoOverlay(
+                bingo = bingo,
+                celebration = celebration,
+                onDismiss = { isForced ->
+                    scope.launch { if (celebration.leave(isForced)) viewModel.onBingoDismissed() }
+                },
+            )
+        }
+    }
 
     val dialog = uiState.cardDialog
     val dialogCard = uiState.dialogCard
@@ -131,6 +166,7 @@ fun HomeScreen(
 @Composable
 private fun HomeScreen(
     uiState: HomeUiState,
+    celebration: BingoCelebration?,
     onInputChange: (String) -> Unit,
     onAddWish: () -> Unit,
     onCreateCard: () -> Unit,
@@ -173,7 +209,9 @@ private fun HomeScreen(
 
         val createdPage = uiState.cards.indexOfFirst { it.id == uiState.createdCardId }
         val shuffle = remember(uiState.createdCardId) { if (createdPage >= 0) CardShuffle() else null }
+        val isShowingEffect = shuffle != null || celebration != null || uiState.isClosing
         val focusManager = LocalFocusManager.current
+
         val lifecycle = LocalLifecycleOwner.current.lifecycle
 
         // The new card takes the next card's place without a scroll, so that the card seen turning
@@ -186,7 +224,7 @@ private fun HomeScreen(
             if (shuffle == null) return@LaunchedEffect
             focusManager.clearFocus()
             // Not resumed until the selection screen has finished leaving.
-            lifecycle.currentStateFlow.first { it.isAtLeast(Lifecycle.State.RESUMED) }
+            lifecycle.awaitResumed()
             // The turn starts only once both sides of the card are on screen, or the frames spent on
             // getting them there would be missing from it.
             snapshotFlow { pagerState.settledPosition() }.first { it == uiState.createdCardId?.let(HomePosition::Card) }
@@ -197,7 +235,7 @@ private fun HomeScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .then(if (shuffle != null) Modifier.ignoreTouches() else Modifier)
+                .then(if (isShowingEffect) Modifier.ignoreTouches() else Modifier)
                 .padding(paddingValues)
                 .imePadding()
                 .padding(top = WlTheme.spacing.s, bottom = WlTheme.spacing.m),
@@ -210,12 +248,13 @@ private fun HomeScreen(
                     .weight(1f),
                 contentPadding = PaddingValues(horizontal = WlTheme.spacing.l),
                 pageSpacing = WlTheme.spacing.s + WlTheme.spacing.xs,
-                userScrollEnabled = shuffle == null,
+                userScrollEnabled = !isShowingEffect,
                 key = { page -> uiState.cards.getOrNull(page)?.id?.value ?: NEXT_CARD_KEY },
             ) { page ->
                 val card = uiState.cards.getOrNull(page)
                 if (card != null) {
                     val cardShuffle = shuffle?.takeIf { card.id == uiState.createdCardId }
+                    val cardCelebration = celebration?.takeIf { card.id == uiState.bingo?.card?.id }
                     Box {
                         BingoCardPage(
                             card = card,
@@ -225,7 +264,10 @@ private fun HomeScreen(
                             onCloseClick = { onCloseCardClick(card.id) },
                             onEditLabelClick = { onEditLabelClick(card.id) },
                             modifier = cardShuffle?.frontModifier ?: Modifier,
-                            cellModifier = cardShuffle?.let { it::cellModifier } ?: { Modifier },
+                            cellModifier = cardShuffle?.let { it::cellModifier }
+                                ?: cardCelebration?.let { it::cellModifier }
+                                ?: { Modifier },
+                            lineLook = cardCelebration?.let { it::lineLook } ?: { BingoLineLook() },
                         )
                         if (cardShuffle != null) {
                             ShuffledCardBack(
@@ -252,6 +294,10 @@ private fun HomeScreen(
 }
 
 private const val NEXT_CARD_KEY = "next-card"
+
+private suspend fun Lifecycle.awaitResumed() {
+    currentStateFlow.first { it.isAtLeast(Lifecycle.State.RESUMED) }
+}
 
 private fun Modifier.ignoreTouches(): Modifier = pointerInput(Unit) {
     awaitPointerEventScope {
