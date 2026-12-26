@@ -31,6 +31,13 @@ SELECT count(*) FROM bingo_slot
 JOIN bingo_card ON bingo_card.id = bingo_slot.bingo_card_id
 WHERE bingo_slot.wish_id IN ? AND bingo_card.closed_at IS NULL;
 
+countMarkedClosedSlotsForWish:
+SELECT count(*) FROM bingo_slot
+JOIN bingo_card ON bingo_card.id = bingo_slot.bingo_card_id
+WHERE bingo_slot.wish_id = ?
+  AND bingo_slot.marked_at IS NOT NULL
+  AND bingo_card.closed_at IS NOT NULL;
+
 updateMarkedAtOnOpenCard:
 UPDATE bingo_slot SET marked_at = ?
 WHERE wish_id = ?

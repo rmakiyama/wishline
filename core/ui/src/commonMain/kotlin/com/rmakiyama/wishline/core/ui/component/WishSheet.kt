@@ -58,12 +58,15 @@ sealed interface WishSheetPlace {
 /** What the sheet offers; which ones apply is decided by the caller from the wish's place and status. */
 enum class WishAction { Achieve, UndoAchieve, Someday, Restore, Delete }
 
-/** [actions] appear in the given order: the first is the primary button and the rest share a row below it. */
+/**
+ * [actions] appear in the given order: the first is the primary button and the rest share a row below it.
+ * [place] is null for a wish that is neither waiting for the next card nor on an open one.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun WishSheet(
     title: String,
-    place: WishSheetPlace,
+    place: WishSheetPlace?,
     status: WishSheetStatus,
     actions: List<WishAction>,
     isEditingTitle: Boolean,
@@ -112,11 +115,13 @@ fun WishSheet(
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(spacing.s)) {
-                    PlaceChip(place)
+                    if (place != null) PlaceChip(place)
                     StatusChip(status)
                 }
-                Spacer(Modifier.height(spacing.s))
-                Actions(actions = actions, onAction = onAction)
+                if (actions.isNotEmpty()) {
+                    Spacer(Modifier.height(spacing.s))
+                    Actions(actions = actions, onAction = onAction)
+                }
             }
         }
     }
@@ -188,7 +193,7 @@ private fun Chip(text: String, filled: Boolean) {
 
 @Composable
 private fun Actions(actions: List<WishAction>, onAction: (WishAction) -> Unit) {
-    val primary = actions.firstOrNull() ?: return
+    val primary = actions.first()
     val secondary = actions.drop(1)
     Column(verticalArrangement = Arrangement.spacedBy(WlTheme.spacing.s)) {
         Button(

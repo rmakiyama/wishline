@@ -138,6 +138,29 @@ class SQLDelightBingoCardRepositoryTest {
     }
 
     @Test
+    fun `given a wish done on a card now closed, when its status is changed, then the change fails`() = runTest {
+        givenAnOpenCard("c1", givenWishes(25))
+        wishRepository.changeStatus(WishId("w0"), WishStatus.Done(at(3)))
+        cardRepository.close(cardId("c1"), at(4))
+
+        assertFailsWith<IllegalStateException> {
+            wishRepository.changeStatus(WishId("w0"), WishStatus.Planned(at(5)))
+        }
+    }
+
+    @Test
+    fun `given a wish done after its card was closed, when it is taken back, then it is planned again`() = runTest {
+        givenAnOpenCard("c1", givenWishes(25))
+        cardRepository.close(cardId("c1"), at(3))
+        wishRepository.changeStatus(WishId("w0"), WishStatus.Done(at(4)))
+
+        wishRepository.changeStatus(WishId("w0"), WishStatus.Planned(at(5)))
+
+        wishRepository.getWishesStream().first().first { it.id == WishId("w0") }
+            .status shouldBe WishStatus.Planned(at(5))
+    }
+
+    @Test
     fun `given a closed card, when one of its wishes changes status later, then its slot keeps the status at the close`() = runTest {
         givenAnOpenCard("c1", givenWishes(25))
         wishRepository.changeStatus(WishId("w0"), WishStatus.Someday(at(3)))

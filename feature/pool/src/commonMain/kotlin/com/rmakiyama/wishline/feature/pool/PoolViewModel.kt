@@ -2,9 +2,17 @@ package com.rmakiyama.wishline.feature.pool
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.rmakiyama.wishline.core.ui.component.WishAction
+import com.rmakiyama.wishline.domain.BingoCardId
 import com.rmakiyama.wishline.domain.PooledWish
 import com.rmakiyama.wishline.domain.WishStatus
+import com.rmakiyama.wishline.usecase.AddWishUseCase
+import com.rmakiyama.wishline.usecase.ChangeWishTitleUseCase
+import com.rmakiyama.wishline.usecase.DeleteWishUseCase
 import com.rmakiyama.wishline.usecase.GetPooledWishesStreamUseCase
+import com.rmakiyama.wishline.usecase.MarkWishDoneUseCase
+import com.rmakiyama.wishline.usecase.MarkWishSomedayUseCase
+import com.rmakiyama.wishline.usecase.RestoreWishUseCase
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metro.Inject
@@ -20,6 +28,12 @@ import kotlinx.coroutines.launch
 @Inject
 class PoolViewModel(
     private val getPooledWishesStream: GetPooledWishesStreamUseCase,
+    private val addWishUseCase: AddWishUseCase,
+    private val changeWishTitleUseCase: ChangeWishTitleUseCase,
+    private val markWishDoneUseCase: MarkWishDoneUseCase,
+    private val markWishSomedayUseCase: MarkWishSomedayUseCase,
+    private val restoreWishUseCase: RestoreWishUseCase,
+    private val deleteWishUseCase: DeleteWishUseCase,
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(PoolUiState())
     val uiState: StateFlow<PoolUiState> = _uiState.asStateFlow()
@@ -39,12 +53,120 @@ class PoolViewModel(
     fun onFilterSelect(filter: PoolFilter) {
         _uiState.update { it.copy(filter = filter) }
     }
+
+    fun onAddClick() {
+        _uiState.update { it.copy(addSheet = AddSheetState()) }
+    }
+
+    fun onDismissAddSheet() {
+        _uiState.update { it.copy(addSheet = null) }
+    }
+
+    fun onAddInputChange(value: String) {
+        _uiState.update { state -> state.copy(addSheet = state.addSheet?.copy(input = value)) }
+    }
+
+    /**
+     * Leaves the sheet up with an empty field, so wishes can be written down one after another.
+     * A filter that would hide the new wish gives way to the whole list.
+     */
+    fun onAddWish() {
+        val title = _uiState.value.addSheet?.input?.trim()
+        if (title.isNullOrEmpty()) return
+        _uiState.update {
+            it.copy(
+                addSheet = AddSheetState(),
+                filter = if (it.filter == PoolFilter.NextCard) it.filter else PoolFilter.All,
+            )
+        }
+        viewModelScope.launch {
+            runCatching { addWishUseCase(title) }.onFailure { returnToInput(title) }
+        }
+    }
+
+    /** What was typed exists nowhere else, but it must not overwrite the next wish already being typed. */
+    private fun returnToInput(title: String) {
+        _uiState.update { state ->
+            state.copy(addSheet = state.addSheet?.let { if (it.input.isEmpty()) it.copy(input = title) else it })
+        }
+    }
+
+    fun onWishClick(pooled: PooledWish) {
+        _uiState.update { it.copy(wishSheet = WishSheetState(pooled)) }
+    }
+
+    fun onDismissWishSheet() {
+        _uiState.update { it.copy(wishSheet = null) }
+    }
+
+    fun onStartEditTitle() {
+        _uiState.update { state ->
+            state.copy(
+                wishSheet = state.wishSheet?.let { it.copy(isEditingTitle = true, titleInput = it.pooled.wish.title) },
+            )
+        }
+    }
+
+    fun onTitleInputChange(value: String) {
+        _uiState.update { state -> state.copy(wishSheet = state.wishSheet?.copy(titleInput = value)) }
+    }
+
+    fun onCancelEditTitle() {
+        _uiState.update { state -> state.copy(wishSheet = state.wishSheet?.copy(isEditingTitle = false)) }
+    }
+
+    fun onSaveTitle() {
+        val sheet = _uiState.value.wishSheet ?: return
+        val title = sheet.titleInput.trim()
+        if (title.isEmpty()) return
+        _uiState.update { it.copy(wishSheet = null) }
+        write { changeWishTitleUseCase(sheet.pooled.wish.id, title) }
+    }
+
+    /** Ignores an action the sheet does not offer, so a stale tap cannot move a wish the wrong way. */
+    fun onWishAction(action: WishAction) {
+        val sheet = _uiState.value.wishSheet ?: return
+        if (action !in sheet.actions) return
+        _uiState.update { it.copy(wishSheet = null) }
+        val id = sheet.pooled.wish.id
+        write {
+            when (action) {
+                WishAction.Achieve -> markWishDoneUseCase(id)?.let(::onCardClosed)
+                WishAction.UndoAchieve -> restoreWishUseCase(id)
+                WishAction.Someday -> markWishSomedayUseCase(id)
+                WishAction.Restore -> restoreWishUseCase(id)
+                WishAction.Delete -> deleteWishUseCase(id)
+            }
+        }
+    }
+
+    private fun onCardClosed(id: BingoCardId) {
+        _uiState.update { it.copy(closedCardId = id) }
+    }
+
+    fun onClosedCardShown() {
+        _uiState.update { it.copy(closedCardId = null) }
+    }
+
+    /**
+     * Not rethrown: an uncaught failure here would kill the app, while the wish is still as it was
+     * and the stream keeps showing it.
+     */
+    private fun write(block: suspend () -> Unit) {
+        viewModelScope.launch {
+            runCatching { block() }
+        }
+    }
 }
 
 data class PoolUiState(
     val wishes: List<PooledWish> = emptyList(),
     val filter: PoolFilter = PoolFilter.All,
     val isLoaded: Boolean = false,
+    val wishSheet: WishSheetState? = null,
+    val addSheet: AddSheetState? = null,
+    /** Set when a wish marked done here was the last one on its card, so that the card can be shown closed. */
+    val closedCardId: BingoCardId? = null,
 ) {
     /** Newest wish first, except that the done ones run by when they were done. */
     val visibleWishes: List<PooledWish> = when (filter) {
@@ -54,6 +176,30 @@ data class PoolUiState(
         PoolFilter.Done -> wishes.filter { it.place is PoolPlace.Done }.sortedByDescending { it.wish.status.at }
         PoolFilter.Someday -> wishes.filter { it.place is PoolPlace.Someday }
     }
+}
+
+data class AddSheetState(val input: String = "")
+
+/**
+ * The wish is a snapshot from when the sheet opened. Every action closes the sheet, so it never
+ * has to follow a wish that changes underneath it.
+ */
+data class WishSheetState(
+    val pooled: PooledWish,
+    val isEditingTitle: Boolean = false,
+    val titleInput: String = "",
+) {
+    val actions: List<WishAction>
+        get() = when (pooled.place) {
+            PoolPlace.NextCard -> buildList {
+                add(WishAction.Achieve)
+                add(WishAction.Someday)
+                if (!pooled.hasBeenOnCard) add(WishAction.Delete)
+            }
+            is PoolPlace.Card -> listOf(WishAction.Achieve, WishAction.Someday)
+            PoolPlace.Done -> if (pooled.isMarkedOnClosedCard) emptyList() else listOf(WishAction.UndoAchieve)
+            PoolPlace.Someday -> listOf(WishAction.Restore)
+        }
 }
 
 enum class PoolFilter { All, NextCard, OnCard, Done, Someday }

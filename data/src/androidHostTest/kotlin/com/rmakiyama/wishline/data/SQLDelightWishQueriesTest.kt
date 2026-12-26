@@ -3,8 +3,10 @@ package com.rmakiyama.wishline.data
 import app.cash.turbine.test
 import com.rmakiyama.wishline.domain.BingoCardLayout
 import com.rmakiyama.wishline.domain.Wish
+import com.rmakiyama.wishline.domain.WishId
 import com.rmakiyama.wishline.domain.WishStatus
 import io.kotest.matchers.booleans.shouldBeFalse
+import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.collections.shouldContainOnly
 import io.kotest.matchers.nulls.shouldBeNull
@@ -64,6 +66,46 @@ class SQLDelightWishQueriesTest {
 
         queries.getPooledWishesStream().first().map { it.wish.status } shouldContainExactly
             listOf(WishStatus.Someday(at(4)), WishStatus.Done(at(3)))
+    }
+
+    @Test
+    fun `given wishes back from a closed card next to a new one, when listing the pool, then only the returned ones have been on a card`() = runTest {
+        givenAnOpenCard("c1", givenWishes(25))
+        cardRepository.close(cardId("c1"), at(3))
+        wishRepository.add(listOf(wish("new", "new")))
+
+        queries.getPooledWishesStream().first().filterNot { it.hasBeenOnCard }
+            .map { it.wish.id.value } shouldContainExactly listOf("new")
+    }
+
+    @Test
+    fun `given a card closed with one wish done, when listing the pool, then only that one is marked on a closed card`() = runTest {
+        givenAnOpenCard("c1", givenWishes(25))
+        wishRepository.changeStatus(WishId("w0"), WishStatus.Done(at(3)))
+        cardRepository.close(cardId("c1"), at(4))
+        wishRepository.changeStatus(WishId("w1"), WishStatus.Done(at(5)))
+
+        queries.getPooledWishesStream().first().filter { it.isMarkedOnClosedCard }
+            .map { it.wish.id.value } shouldContainExactly listOf("w0")
+    }
+
+    @Test
+    fun `given a wish left undone on a closed card, when it is done on the next one, then it is not marked on a closed card`() = runTest {
+        val placed = givenWishes(25)
+        givenAnOpenCard("c1", placed)
+        cardRepository.close(cardId("c1"), at(3))
+        givenAnOpenCard("c2", placed)
+        wishRepository.changeStatus(WishId("w0"), WishStatus.Done(at(4)))
+
+        queries.getPooledWishesStream().first().filter { it.isMarkedOnClosedCard }.shouldBeEmpty()
+    }
+
+    @Test
+    fun `given a wish done on an open card, when listing the pool, then it is not marked on a closed card`() = runTest {
+        givenAnOpenCard("c1", givenWishes(25))
+        wishRepository.changeStatus(WishId("w0"), WishStatus.Done(at(3)))
+
+        queries.getPooledWishesStream().first().filter { it.isMarkedOnClosedCard }.shouldBeEmpty()
     }
 
     @Test
