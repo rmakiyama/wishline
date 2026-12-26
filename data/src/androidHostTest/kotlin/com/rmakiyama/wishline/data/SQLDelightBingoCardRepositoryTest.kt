@@ -115,6 +115,18 @@ class SQLDelightBingoCardRepositoryTest {
     }
 
     @Test
+    fun `given two closed cards, then the last one closed comes first`() = runTest {
+        val placed = givenWishes(50)
+        givenAnOpenCard("c1", placed.take(25))
+        givenAnOpenCard("c2", placed.drop(25))
+
+        cardRepository.close(cardId("c2"), at(3))
+        cardRepository.close(cardId("c1"), at(4))
+
+        cardRepository.getClosedCardsStream().first().map { it.id.value } shouldContainExactly listOf("c1", "c2")
+    }
+
+    @Test
     fun `given a closed card, when one of its wishes is marked done later, then its slot stays unmarked`() = runTest {
         givenAnOpenCard("c1", givenWishes(25))
         cardRepository.close(cardId("c1"), at(3))

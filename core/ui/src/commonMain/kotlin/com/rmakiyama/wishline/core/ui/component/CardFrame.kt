@@ -20,7 +20,7 @@ import com.rmakiyama.wishline.core.ui.icon.WlIcons
 import com.rmakiyama.wishline.designsystem.theme.WlTheme
 import org.jetbrains.compose.resources.stringResource
 
-/** The one frame cards are drawn in, so that they look like the same object wherever they appear. */
+/** The frame around a full-size card, so that it looks like the same object on every screen. */
 @Composable
 fun CardFrame(
     modifier: Modifier = Modifier,

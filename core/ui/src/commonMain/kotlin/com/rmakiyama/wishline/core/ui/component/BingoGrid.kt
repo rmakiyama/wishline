@@ -1,5 +1,6 @@
 package com.rmakiyama.wishline.core.ui.component
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -7,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -17,14 +19,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawOutline
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.inset
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
@@ -67,19 +68,7 @@ fun BingoGrid(
         val cellSize = (maxWidth - gap * (SIZE - 1)) / SIZE
         Column(
             modifier = Modifier.drawBehind {
-                val step = (cellSize + gap).toPx()
-                val half = cellSize.toPx() / 2
-                completedLines.forEach { positions ->
-                    val first = positions.first()
-                    val last = positions.last()
-                    drawLine(
-                        color = lineColor,
-                        start = Offset(first % SIZE * step + half, first / SIZE * step + half),
-                        end = Offset(last % SIZE * step + half, last / SIZE * step + half),
-                        strokeWidth = cellSize.toPx() + 10.dp.toPx(),
-                        cap = StrokeCap.Round,
-                    )
-                }
+                drawLines(completedLines, cellSize.toPx(), gap.toPx(), outset = 5.dp.toPx(), color = lineColor)
             },
             verticalArrangement = Arrangement.spacedBy(gap),
         ) {
@@ -96,6 +85,55 @@ fun BingoGrid(
                 }
             }
         }
+    }
+}
+
+/** A [BingoGrid] too small for titles: only the marks and the completed lines are drawn. Square. */
+@Composable
+fun BingoThumbnail(
+    markedPositions: Set<Int>,
+    completedLines: List<List<Int>>,
+    modifier: Modifier = Modifier,
+) {
+    val markedColor = WlTheme.extendedColors.fill
+    val unmarkedColor = WlTheme.colorScheme.surfaceContainerHigh
+    val lineColor = WlTheme.extendedColors.line
+    Canvas(modifier = modifier.aspectRatio(1f)) {
+        val gap = 3.dp.toPx()
+        val cellSize = (size.width - gap * (SIZE - 1)) / SIZE
+        drawLines(completedLines, cellSize, gap, outset = 2.dp.toPx(), color = lineColor)
+        repeat(SIZE * SIZE) { position ->
+            val marked = position in markedPositions
+            drawRoundRect(
+                color = if (marked) markedColor else unmarkedColor,
+                topLeft = Offset(position % SIZE * (cellSize + gap), position / SIZE * (cellSize + gap)),
+                size = Size(cellSize, cellSize),
+                cornerRadius = CornerRadius(if (marked) cellSize / 2 else 3.dp.toPx()),
+            )
+        }
+    }
+}
+
+/** [outset] is how far a capsule reaches beyond its cells. */
+private fun DrawScope.drawLines(
+    lines: List<List<Int>>,
+    cellSize: Float,
+    gap: Float,
+    outset: Float,
+    color: Color,
+) {
+    val step = cellSize + gap
+    val half = cellSize / 2
+    lines.forEach { positions ->
+        val first = positions.first()
+        val last = positions.last()
+        drawLine(
+            color = color,
+            start = Offset(first % SIZE * step + half, first / SIZE * step + half),
+            end = Offset(last % SIZE * step + half, last / SIZE * step + half),
+            strokeWidth = cellSize + outset * 2,
+            cap = StrokeCap.Round,
+        )
     }
 }
 
@@ -134,23 +172,7 @@ private fun BingoCellView(
             .background(background)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .then(
-                if (cell.state == BingoCellState.Someday) {
-                    Modifier.drawBehind {
-                        val stroke = 1.5.dp.toPx()
-                        inset(stroke / 2) {
-                            drawOutline(
-                                outline = shape.createOutline(size, layoutDirection, this),
-                                color = dashColor,
-                                style = Stroke(
-                                    width = stroke,
-                                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx())),
-                                ),
-                            )
-                        }
-                    }
-                } else {
-                    Modifier
-                },
+                if (cell.state == BingoCellState.Someday) Modifier.dashedOutline(shape, dashColor) else Modifier,
             )
             .padding(4.dp),
         contentAlignment = Alignment.Center,

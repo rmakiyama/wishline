@@ -12,9 +12,14 @@ data class BingoCard(
 ) {
     val isOpen: Boolean get() = closedAt == null
 
+    val markedPositions: Set<Int>
+        get() = slots.filter { it.status is SlotStatus.Marked }.mapTo(mutableSetOf()) { it.position }
+
+    val isFullyMarked: Boolean get() = markedPositions.size == SLOT_COUNT
+
     /** Lines whose five slots are all marked. A slot holding a someday wish is never marked. */
     fun completedLines(): List<BingoLine> {
-        val marked = slots.filter { it.status is SlotStatus.Marked }.mapTo(mutableSetOf()) { it.position }
+        val marked = markedPositions
         return BingoLine.All.filter { marked.containsAll(it.positions) }
     }
 

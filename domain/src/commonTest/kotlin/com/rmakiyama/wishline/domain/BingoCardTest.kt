@@ -40,6 +40,20 @@ class BingoCardTest {
     }
 
     @Test
+    fun `given every slot marked, then the card is fully marked`() {
+        val card = card(marked = (0 until BingoCard.SLOT_COUNT).toSet())
+
+        card.isFullyMarked shouldBe true
+    }
+
+    @Test
+    fun `given the last slot holding a someday wish, then the card is not fully marked`() {
+        val card = card(marked = (0 until 24).toSet(), someday = setOf(24))
+
+        card.isFullyMarked shouldBe false
+    }
+
+    @Test
     fun `given a card with two planned wishes, when it closes, then both return`() {
         val card = card(marked = (2 until BingoCard.SLOT_COUNT).toSet())
 
