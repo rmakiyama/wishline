@@ -11,6 +11,7 @@ import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metrox.viewmodel.ViewModelKey
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -27,15 +28,11 @@ class SelectionViewModel(
     private val _uiState = MutableStateFlow(SelectionUiState())
     val uiState: StateFlow<SelectionUiState> = _uiState.asStateFlow()
 
-    init {
-        observeUnassignedWishes()
-    }
+    private var observing: Job = observeUnassignedWishes()
 
-    private fun observeUnassignedWishes() {
-        viewModelScope.launch {
-            getUnassignedWishesStream().collect { wishes ->
-                _uiState.update { it.copy(wishes = wishes, isLoaded = true) }
-            }
+    private fun observeUnassignedWishes(): Job = viewModelScope.launch {
+        getUnassignedWishesStream().collect { wishes ->
+            _uiState.update { it.copy(wishes = wishes, isLoaded = true) }
         }
     }
 
@@ -56,6 +53,8 @@ class SelectionViewModel(
     fun onCreate() {
         val state = _uiState.value
         if (!state.canCreate) return
+        // The new card takes its wishes off the list, which would count down to 0 while the screen leaves.
+        observing.cancel()
         _uiState.update { it.copy(isCreating = true) }
         viewModelScope.launch {
             try {
@@ -63,6 +62,7 @@ class SelectionViewModel(
                 _uiState.update { it.copy(isCreated = true) }
             } catch (e: Exception) {
                 // The selection stays as it was, so the user can simply try again.
+                observing = observeUnassignedWishes()
             } finally {
                 _uiState.update { it.copy(isCreating = false) }
             }

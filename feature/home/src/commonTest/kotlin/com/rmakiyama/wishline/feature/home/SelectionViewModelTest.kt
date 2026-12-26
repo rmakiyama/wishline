@@ -20,8 +20,8 @@ import dev.mokkery.verifySuspend
 import io.kotest.matchers.booleans.shouldBeFalse
 import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.shouldBe
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -141,11 +141,40 @@ class SelectionViewModelTest {
     @Test
     fun `given 25 are selected, when a card is created, then exactly those wishes make the card`() = runTest(dispatcher) {
         val vm = viewModel()
+        vm.onToggleAll()
+        vm.onToggle(WishId("w0"))
+        vm.onToggle(WishId("w13"))
+
+        vm.onCreate()
+
+        val chosen = wishes(27).filterNot { it.id == WishId("w0") || it.id == WishId("w13") }
+        verifySuspend(exactly(1)) { createCard.invoke(chosen) }
+    }
+
+    @Test
+    fun `given 25 are selected, when they leave the list for the new card, then the count stays`() = runTest(dispatcher) {
+        everySuspend { createCard.invoke(any()) } calls {
+            unassigned.value = unassigned(27).drop(25)
+            BingoCardId("card-1")
+        }
+        val vm = viewModel()
         select(vm, 25)
 
         vm.onCreate()
 
-        verifySuspend(exactly(1)) { createCard.invoke(wishes(25)) }
+        vm.uiState.value.selectedCount shouldBe 25
+    }
+
+    @Test
+    fun `given creation failed, when a selected wish leaves the list, then it is not counted`() = runTest(dispatcher) {
+        everySuspend { createCard.invoke(any()) } throws IllegalStateException("disk full")
+        val vm = viewModel()
+        select(vm, 25)
+        vm.onCreate()
+
+        unassigned.value = unassigned(24)
+
+        vm.uiState.value.selectedCount shouldBe 24
     }
 
     @Test
