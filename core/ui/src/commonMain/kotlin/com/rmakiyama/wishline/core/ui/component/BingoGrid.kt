@@ -32,10 +32,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.rmakiyama.wishline.designsystem.theme.WlTheme
+import kotlin.time.Instant
 
 private const val SIZE = 5
 
-enum class BingoCellState { Unmarked, Marked, Someday }
+@Immutable
+sealed interface BingoCellState {
+    data object Unmarked : BingoCellState
+    data class Marked(val at: Instant) : BingoCellState
+    data object Someday : BingoCellState
+}
 
 @Immutable
 data class BingoCell(
@@ -110,7 +116,7 @@ private fun BingoCellView(
             background = colors.surfaceContainerHigh
             contentColor = colors.onSurfaceVariant
         }
-        BingoCellState.Marked -> {
+        is BingoCellState.Marked -> {
             shape = CircleShape
             background = extended.fill
             contentColor = extended.onFill
