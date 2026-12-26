@@ -28,6 +28,8 @@ import com.rmakiyama.wishline.usecase.GetClosedBingoCardsStream
 import com.rmakiyama.wishline.usecase.GetClosedBingoCardsStreamUseCase
 import com.rmakiyama.wishline.usecase.GetOpenBingoCardsStream
 import com.rmakiyama.wishline.usecase.GetOpenBingoCardsStreamUseCase
+import com.rmakiyama.wishline.usecase.GetPooledWishesStream
+import com.rmakiyama.wishline.usecase.GetPooledWishesStreamUseCase
 import com.rmakiyama.wishline.usecase.GetUnassignedWishesStream
 import com.rmakiyama.wishline.usecase.GetUnassignedWishesStreamUseCase
 import com.rmakiyama.wishline.usecase.GetWishesStream
@@ -84,6 +86,11 @@ interface SharedProviders {
     fun provideGetWishesStreamUseCase(
         impl: GetWishesStream,
     ): GetWishesStreamUseCase = impl
+
+    @Provides
+    fun provideGetPooledWishesStreamUseCase(
+        impl: GetPooledWishesStream,
+    ): GetPooledWishesStreamUseCase = impl
 
     @Provides
     fun provideGetUnassignedWishesStreamUseCase(

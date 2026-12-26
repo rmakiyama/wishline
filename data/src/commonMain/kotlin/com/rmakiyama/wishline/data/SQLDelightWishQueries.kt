@@ -4,6 +4,7 @@ import app.cash.sqldelight.coroutines.asFlow
 import app.cash.sqldelight.coroutines.mapToList
 import com.rmakiyama.wishline.data.db.WishlineDatabase
 import com.rmakiyama.wishline.domain.BingoCardId
+import com.rmakiyama.wishline.domain.PooledWish
 import com.rmakiyama.wishline.domain.UnassignedWish
 import com.rmakiyama.wishline.domain.WishId
 import com.rmakiyama.wishline.domain.WishQueries
@@ -20,6 +21,18 @@ class SQLDelightWishQueries(
 
     private val wishQueries = database.wishQueries
     private val slotQueries = database.bingoSlotQueries
+
+    override fun getPooledWishesStream(): Flow<List<PooledWish>> {
+        return wishQueries
+            .selectPooled { id, title, status, statusAt, createdAt, openCardNumber ->
+                PooledWish(
+                    wish = toWish(id, title, status, statusAt, createdAt),
+                    openCardNumber = openCardNumber?.toInt(),
+                )
+            }
+            .asFlow()
+            .mapToList(Dispatchers.IO)
+    }
 
     override fun getUnassignedWishesStream(): Flow<List<UnassignedWish>> {
         return wishQueries
