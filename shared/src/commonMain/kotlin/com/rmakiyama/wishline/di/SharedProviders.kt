@@ -1,12 +1,14 @@
 package com.rmakiyama.wishline.di
 
 import com.rmakiyama.wishline.data.SQLDelightBingoCardRepository
+import com.rmakiyama.wishline.data.SQLDelightHomePositionRepository
 import com.rmakiyama.wishline.data.SQLDelightOnboardingRepository
 import com.rmakiyama.wishline.data.SQLDelightWishQueries
 import com.rmakiyama.wishline.data.SQLDelightWishRepository
 import com.rmakiyama.wishline.data.db.DatabaseDriverFactory
 import com.rmakiyama.wishline.data.db.WishlineDatabase
 import com.rmakiyama.wishline.domain.BingoCardRepository
+import com.rmakiyama.wishline.domain.HomePositionRepository
 import com.rmakiyama.wishline.domain.OnboardingRepository
 import com.rmakiyama.wishline.domain.WishQueries
 import com.rmakiyama.wishline.domain.WishRepository
@@ -26,6 +28,8 @@ import com.rmakiyama.wishline.usecase.DeleteWish
 import com.rmakiyama.wishline.usecase.DeleteWishUseCase
 import com.rmakiyama.wishline.usecase.GetClosedBingoCardsStream
 import com.rmakiyama.wishline.usecase.GetClosedBingoCardsStreamUseCase
+import com.rmakiyama.wishline.usecase.GetLastHomePosition
+import com.rmakiyama.wishline.usecase.GetLastHomePositionUseCase
 import com.rmakiyama.wishline.usecase.GetOpenBingoCardsStream
 import com.rmakiyama.wishline.usecase.GetOpenBingoCardsStreamUseCase
 import com.rmakiyama.wishline.usecase.GetUnassignedWishesStream
@@ -40,6 +44,8 @@ import com.rmakiyama.wishline.usecase.ObserveOnboardingCompleted
 import com.rmakiyama.wishline.usecase.ObserveOnboardingCompletedUseCase
 import com.rmakiyama.wishline.usecase.RestoreWish
 import com.rmakiyama.wishline.usecase.RestoreWishUseCase
+import com.rmakiyama.wishline.usecase.SaveHomePosition
+import com.rmakiyama.wishline.usecase.SaveHomePositionUseCase
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Provides
 import dev.zacsweers.metro.SingleIn
@@ -79,6 +85,12 @@ interface SharedProviders {
     fun provideOnboardingRepository(
         impl: SQLDelightOnboardingRepository,
     ): OnboardingRepository = impl
+
+    @Provides
+    @SingleIn(AppScope::class)
+    fun provideHomePositionRepository(
+        impl: SQLDelightHomePositionRepository,
+    ): HomePositionRepository = impl
 
     @Provides
     fun provideGetWishesStreamUseCase(
@@ -144,6 +156,16 @@ interface SharedProviders {
     fun provideChangeBingoCardLabelUseCase(
         impl: ChangeBingoCardLabel,
     ): ChangeBingoCardLabelUseCase = impl
+
+    @Provides
+    fun provideGetLastHomePositionUseCase(
+        impl: GetLastHomePosition,
+    ): GetLastHomePositionUseCase = impl
+
+    @Provides
+    fun provideSaveHomePositionUseCase(
+        impl: SaveHomePosition,
+    ): SaveHomePositionUseCase = impl
 
     @Provides
     fun provideObserveOnboardingCompletedUseCase(

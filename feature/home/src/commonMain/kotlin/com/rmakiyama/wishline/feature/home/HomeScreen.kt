@@ -15,12 +15,15 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -32,9 +35,11 @@ import com.rmakiyama.wishline.core.ui.component.WishSheetStatus
 import com.rmakiyama.wishline.designsystem.component.WlAppBar
 import com.rmakiyama.wishline.designsystem.theme.WlTheme
 import com.rmakiyama.wishline.domain.BingoCardId
+import com.rmakiyama.wishline.domain.HomePosition
 import com.rmakiyama.wishline.domain.Wish
 import com.rmakiyama.wishline.domain.WishStatus
 import dev.zacsweers.metrox.viewmodel.metroViewModel
+import kotlinx.coroutines.flow.filterNotNull
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
@@ -52,6 +57,7 @@ fun HomeScreen(
         onCreateCard = viewModel::onCreateCard,
         onSelectClick = onSelectClick,
         onCreatedCardShown = viewModel::onCreatedCardShown,
+        onPositionChange = viewModel::onPositionChange,
         onFlipCard = viewModel::onFlipCard,
         onWishClick = viewModel::onWishClick,
         onCloseCardClick = viewModel::onCloseCardClick,
@@ -112,6 +118,7 @@ private fun HomeScreen(
     onCreateCard: () -> Unit,
     onSelectClick: () -> Unit,
     onCreatedCardShown: () -> Unit,
+    onPositionChange: (HomePosition) -> Unit,
     onFlipCard: (BingoCardId) -> Unit,
     onWishClick: (Wish, WishPlace) -> Unit,
     onCloseCardClick: (BingoCardId) -> Unit,
@@ -130,8 +137,14 @@ private fun HomeScreen(
             return@Scaffold
         }
         // The next card is always the last page.
-        val pageCount = uiState.cards.size + 1
-        val pagerState = rememberPagerState(pageCount = { pageCount })
+        val pageCount by rememberUpdatedState(uiState.cards.size + 1)
+        // Not saved as an index: cards can close while HOME is off screen, and the index would
+        // then point at a different card.
+        val pagerState = remember { PagerState(currentPage = uiState.positionPage) { pageCount } }
+
+        LaunchedEffect(pagerState) {
+            snapshotFlow { pagerState.settledPosition() }.filterNotNull().collect(onPositionChange)
+        }
 
         LaunchedEffect(uiState.createdCardId, uiState.cards) {
             val index = uiState.cards.indexOfFirst { it.id == uiState.createdCardId }
@@ -185,6 +198,15 @@ private fun HomeScreen(
 }
 
 private const val NEXT_CARD_KEY = "next-card"
+
+/**
+ * Read from the page's key rather than its index, because the pager moves its index to follow a
+ * card only when it is measured, a step behind the cards themselves.
+ */
+private fun PagerState.settledPosition(): HomePosition? {
+    val key = layoutInfo.visiblePagesInfo.firstOrNull { it.index == settledPage }?.key as? String ?: return null
+    return if (key == NEXT_CARD_KEY) HomePosition.NextCard else HomePosition.Card(BingoCardId(key))
+}
 
 @Composable
 private fun PageIndicator(count: Int, current: Int) {

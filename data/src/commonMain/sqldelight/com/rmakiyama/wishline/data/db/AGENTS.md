@@ -51,4 +51,4 @@ erDiagram
 - Every foreign key is `ON DELETE RESTRICT`. Nothing cascades
 - Ids are UUIDs as TEXT, events included, and carry no order. Events are ordered by `changed_at`, then `rowid`
 - Timestamps are epoch milliseconds
-- `app_preference` is a key-value table for flags such as onboarding completion; it is unrelated to the bingo model
+- `app_preference` is a key-value table for the app's own state: onboarding completion, and where Home was last left. A card id in it is not a foreign key, so the card may be closed
