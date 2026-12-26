@@ -312,7 +312,12 @@ private fun HomeScreen(
                     )
                 }
             }
-            PageIndicator(count = pageCount, current = pagerState.currentPage)
+            // Gone before the archive opens: HOME gets taller then, and it would be seen jumping down.
+            PageIndicator(
+                count = pageCount,
+                current = pagerState.currentPage,
+                modifier = closing?.surroundingsModifier ?: Modifier,
+            )
         }
     }
 }
@@ -336,9 +341,9 @@ private fun PagerState.settledPosition(): HomePosition? {
 }
 
 @Composable
-private fun PageIndicator(count: Int, current: Int) {
+private fun PageIndicator(count: Int, current: Int, modifier: Modifier = Modifier) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(6.dp, alignment = Alignment.CenterHorizontally),
     ) {
         repeat(count) { index ->

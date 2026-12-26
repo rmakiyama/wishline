@@ -38,12 +38,16 @@ class CardClosing(markedPositions: Set<Int>) {
         }
     }
 
+    private val shrunk: Float get() = EaseInCubic.transform(progress(shrinkStart, SHRINK_MILLIS))
+
     val cardModifier: Modifier = Modifier.graphicsLayer {
-        val shrunk = EaseInCubic.transform(progress(shrinkStart, SHRINK_MILLIS))
         scaleX = lerp(1f, 0.6f, shrunk)
         scaleY = scaleX
         alpha = 1f - shrunk
     }
+
+    /** For what stands around the card and goes away with it. */
+    val surroundingsModifier: Modifier = Modifier.graphicsLayer { alpha = 1f - shrunk }
 
     suspend fun play() {
         val total = shrinkStart + SHRINK_MILLIS
