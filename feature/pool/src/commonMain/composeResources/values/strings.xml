@@ -11,4 +11,11 @@
     <string name="pool_badge_done">達成 %1$s</string>
     <string name="pool_badge_someday">またいつか</string>
     <string name="pool_empty">まだない</string>
+    <string name="pool_add_wish">やりたいことを追加</string>
+
+    <string name="add_sheet_title">追加</string>
+    <string name="add_sheet_label">やりたいこと</string>
+    <string name="add_sheet_placeholder">例：朝焼けを見る</string>
+    <string name="add_sheet_submit">追加</string>
+    <string name="add_sheet_note">追加先：次のカード　·　続けて入力できます</string>
 </resources>

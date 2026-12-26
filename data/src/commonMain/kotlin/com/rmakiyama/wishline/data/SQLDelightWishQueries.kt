@@ -24,10 +24,12 @@ class SQLDelightWishQueries(
 
     override fun getPooledWishesStream(): Flow<List<PooledWish>> {
         return wishQueries
-            .selectPooled { id, title, status, statusAt, createdAt, openCardNumber ->
+            .selectPooled { id, title, status, statusAt, createdAt, openCardNumber, hasBeenOnCard, isMarkedOnClosedCard ->
                 PooledWish(
                     wish = toWish(id, title, status, statusAt, createdAt),
                     openCardNumber = openCardNumber?.toInt(),
+                    hasBeenOnCard = hasBeenOnCard,
+                    isMarkedOnClosedCard = isMarkedOnClosedCard,
                 )
             }
             .asFlow()

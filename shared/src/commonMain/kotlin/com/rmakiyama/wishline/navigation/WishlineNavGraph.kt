@@ -92,7 +92,11 @@ private fun WishlineNavGraph(startRoute: Route) {
                         if (backStack.lastOrNull() == SelectionRoute) backStack.removeLastOrNull()
                     },
                 )
-                poolEntry()
+                poolEntry(
+                    onCardClosed = { id ->
+                        if (backStack.lastOrNull() == PoolRoute) backStack.add(ArchiveDetailRoute(id.value))
+                    },
+                )
                 // Guarded like the selection above.
                 archiveEntry(
                     onCardClick = { id ->
