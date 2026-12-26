@@ -11,22 +11,19 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.rmakiyama.wishline.core.ui.component.CardFrame
+import com.rmakiyama.wishline.core.ui.component.WlTextField
 import com.rmakiyama.wishline.core.ui.icon.WlIcons
 import com.rmakiyama.wishline.designsystem.theme.WlTheme
 import com.rmakiyama.wishline.domain.BingoCard
@@ -68,15 +65,12 @@ internal fun NextCardPage(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(spacing.s),
         ) {
-            OutlinedTextField(
+            WlTextField(
                 value = uiState.input,
                 onValueChange = onInputChange,
+                onDone = onAddWish,
                 modifier = Modifier.weight(1f),
                 placeholder = { Text(stringResource(Res.string.home_input_placeholder)) },
-                singleLine = true,
-                shape = WlTheme.shapes.large,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { onAddWish() }),
             )
             FilledIconButton(
                 onClick = onAddWish,
