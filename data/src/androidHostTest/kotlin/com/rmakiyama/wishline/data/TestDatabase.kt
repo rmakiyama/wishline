@@ -1,5 +1,6 @@
 package com.rmakiyama.wishline.data
 
+import app.cash.sqldelight.db.SqlDriver
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import com.rmakiyama.wishline.data.db.WishlineDatabase
 import com.rmakiyama.wishline.domain.BingoCardId
@@ -9,11 +10,13 @@ import com.rmakiyama.wishline.domain.WishStatus
 import java.util.Properties
 import kotlin.time.Instant
 
-internal fun inMemoryDatabase(): WishlineDatabase {
+internal fun inMemoryDatabase(): WishlineDatabase =
+    WishlineDatabase(newDriver().also { WishlineDatabase.Schema.create(it) })
+
+/** An empty database, without any table yet. */
+internal fun newDriver(): SqlDriver {
     val properties = Properties().apply { setProperty("foreign_keys", "true") }
-    val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY, properties)
-    WishlineDatabase.Schema.create(driver)
-    return WishlineDatabase(driver)
+    return JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY, properties)
 }
 
 internal fun at(day: Int): Instant = Instant.fromEpochMilliseconds(day * 86_400_000L)

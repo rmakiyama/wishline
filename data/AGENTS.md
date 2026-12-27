@@ -2,7 +2,7 @@
 
 Repositories that turn stored records into domain types. Feature and usecase modules never see storage; `:shared` builds the database in its dependency graph.
 
-Queries (`SQLDelightWishQueries`) answer the questions whose answer is not an aggregate. A fact that spans tables, such as whether a wish has ever sat on a card, is computed in the SQL of the query that needs it, so one emission carries everything the screen decides on.
+Queries (`SQLDelightWishQueries`) answer the questions whose answer is not an aggregate. A fact that spans tables, such as which open card a wish sits on, is computed in the SQL of the query that needs it, so one emission carries everything the screen decides on.
 
 ## State and history
 
@@ -17,6 +17,8 @@ Current state is read straight from its own tables, never derived from events: H
 ## What a closed card keeps
 
 A closed card is a record of the moment it closed. Its marks stop moving, and the title and status of each wish are the last ones recorded up to `closed_at`, so later changes to a wish do not reach it. Nothing is copied at the close: `selectClosedSlots` looks the values up in the history tables. Both sides are device clock times, so a clock set back around the close can pick a neighbouring value; that is accepted.
+
+Deleting a wish does not reach it either. A wish some closed card lists only gets `deleted_at`, and every query for current wishes leaves it out; one that never sat on a card is removed with its history.
 
 The label is the exception. It names the card rather than a wish, and can still be changed.
 
@@ -34,7 +36,9 @@ The schema diagram lives next to the `.sq` files, in `src/commonMain/sqldelight/
 
 ## Schema changes
 
-The app is unreleased: change the `.sq` files and recreate the local database. There are no migrations.
+Installed apps keep their data. Change the `.sq` files and add the step from the previous version as `src/commonMain/sqldelight/migrations/<previous version>.sqm`. `MigrationTest` checks that both end in the same schema.
+
+Foreign keys are off while Android migrates and on while iOS does, inside a transaction where `PRAGMA foreign_keys` has no effect. A step that rebuilds a table other tables reference passes on Android and fails on iOS.
 
 ## Tests
 

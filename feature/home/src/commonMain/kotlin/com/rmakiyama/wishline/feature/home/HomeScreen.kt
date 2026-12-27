@@ -158,7 +158,7 @@ fun HomeScreen(
         WishSheet(
             title = sheet.wish.title,
             place = when (val place = sheet.place) {
-                is WishPlace.NextCard -> WishSheetPlace.NextCard
+                WishPlace.NextCard -> WishSheetPlace.NextCard
                 is WishPlace.Card -> WishSheetPlace.Card(place.number)
             },
             status = when (sheet.wish.status) {
@@ -308,7 +308,7 @@ private fun HomeScreen(
                         onAddWish = onAddWish,
                         onCreateCard = onCreateCard,
                         onSelectClick = onSelectClick,
-                        onWishClick = { onWishClick(it.wish, WishPlace.NextCard(hasBeenOnCard = it.hasBeenOnCard)) },
+                        onWishClick = { onWishClick(it, WishPlace.NextCard) },
                     )
                 }
             }

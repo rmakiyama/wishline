@@ -24,6 +24,7 @@ class SQLDelightBingoCardRepository(
 
     private val cardQueries = database.bingoCardQueries
     private val slotQueries = database.bingoSlotQueries
+    private val wishQueries = database.wishQueries
 
     override fun getOpenCardsStream(): Flow<List<BingoCard>> {
         return cardQueries.selectOpenSlots(::CardSlotRow)
@@ -47,6 +48,8 @@ class SQLDelightBingoCardRepository(
                     .countOpenSlotsForWishes(wishIds.map { it.value })
                     .executeAsOne()
                 check(onOpenCard == 0L) { "Some of the wishes are already on an open card" }
+                val deleted = wishQueries.countDeleted(wishIds.map { it.value }).executeAsOne()
+                check(deleted == 0L) { "Some of the wishes have been deleted" }
                 cardQueries.insert(
                     id = id.value,
                     number = cardQueries.selectNextNumber().executeAsOne(),

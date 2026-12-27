@@ -18,7 +18,7 @@ Never place the same rule in both.
 Decide by what comes back.
 
 - **A `Wish` or a `BingoCard`** — the repository, whether by id or by condition. A repository is the collection of an aggregate, reading included
-- **Anything else** — `WishQueries`. `UnassignedWish` carries a fact that spans wishes and cards, and no wish or card could answer it alone
+- **Anything else** — `WishQueries`. `PooledWish` carries facts that span wishes and cards, and no wish or card could answer them alone
 
 A query result carries facts, never rules: whether a wish may be deleted is decided where the fact is used, and enforced where the write happens.
 

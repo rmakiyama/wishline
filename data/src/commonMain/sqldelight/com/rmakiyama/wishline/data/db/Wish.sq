@@ -3,16 +3,16 @@ CREATE TABLE wish (
     title TEXT NOT NULL,
     status TEXT NOT NULL,
     status_at INTEGER NOT NULL,
-    created_at INTEGER NOT NULL
+    created_at INTEGER NOT NULL,
+    deleted_at INTEGER
 );
 
 selectAll:
-SELECT * FROM wish ORDER BY created_at DESC, rowid DESC;
+SELECT id, title, status, status_at, created_at FROM wish WHERE deleted_at IS NULL ORDER BY created_at DESC, rowid DESC;
 
 selectPooled:
-SELECT wish.*,
+SELECT wish.id, wish.title, wish.status, wish.status_at, wish.created_at,
        open_slot.card_number AS open_card_number,
-       EXISTS (SELECT 1 FROM bingo_slot WHERE bingo_slot.wish_id = wish.id) AS has_been_on_card,
        EXISTS (
            SELECT 1 FROM bingo_slot
            JOIN bingo_card ON bingo_card.id = bingo_slot.bingo_card_id
@@ -27,19 +27,34 @@ LEFT JOIN (
     JOIN bingo_card ON bingo_card.id = bingo_slot.bingo_card_id
     WHERE bingo_card.closed_at IS NULL
 ) AS open_slot ON open_slot.wish_id = wish.id
+WHERE wish.deleted_at IS NULL
 ORDER BY wish.created_at DESC, wish.rowid DESC;
 
 selectUnassigned:
-SELECT wish.*,
-       EXISTS (SELECT 1 FROM bingo_slot WHERE bingo_slot.wish_id = wish.id) AS has_been_on_card
+SELECT wish.id, wish.title, wish.status, wish.status_at, wish.created_at
 FROM wish
-WHERE wish.status = 'PLANNED'
+WHERE wish.deleted_at IS NULL
+  AND wish.status = 'PLANNED'
   AND NOT EXISTS (
       SELECT 1 FROM bingo_slot
       JOIN bingo_card ON bingo_card.id = bingo_slot.bingo_card_id
       WHERE bingo_slot.wish_id = wish.id AND bingo_card.closed_at IS NULL
   )
 ORDER BY wish.created_at ASC, wish.rowid ASC;
+
+countDeleted:
+SELECT count(*) FROM wish WHERE id IN ? AND deleted_at IS NOT NULL;
+
+countDeletable:
+SELECT count(*) FROM wish
+WHERE wish.id = ?
+  AND wish.deleted_at IS NULL
+  AND wish.status = 'PLANNED'
+  AND NOT EXISTS (
+      SELECT 1 FROM bingo_slot
+      JOIN bingo_card ON bingo_card.id = bingo_slot.bingo_card_id
+      WHERE bingo_slot.wish_id = wish.id AND bingo_card.closed_at IS NULL
+  );
 
 insert:
 INSERT INTO wish (id, title, status, status_at, created_at) VALUES (?, ?, ?, ?, ?);
@@ -49,6 +64,9 @@ UPDATE wish SET title = ? WHERE id = ?;
 
 updateStatus:
 UPDATE wish SET status = ?, status_at = ? WHERE id = ?;
+
+markDeleted:
+UPDATE wish SET deleted_at = ? WHERE id = ?;
 
 delete:
 DELETE FROM wish WHERE id = ?;

@@ -38,6 +38,9 @@ WHERE bingo_slot.wish_id = ?
   AND bingo_slot.marked_at IS NOT NULL
   AND bingo_card.closed_at IS NOT NULL;
 
+countSlotsForWish:
+SELECT count(*) FROM bingo_slot WHERE wish_id = ?;
+
 updateMarkedAtOnOpenCard:
 UPDATE bingo_slot SET marked_at = ?
 WHERE wish_id = ?

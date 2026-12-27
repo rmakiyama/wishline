@@ -3,7 +3,7 @@ package com.rmakiyama.wishline.feature.home
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.rmakiyama.wishline.domain.BingoCard
-import com.rmakiyama.wishline.domain.UnassignedWish
+import com.rmakiyama.wishline.domain.Wish
 import com.rmakiyama.wishline.domain.WishId
 import com.rmakiyama.wishline.usecase.CreateBingoCardUseCase
 import com.rmakiyama.wishline.usecase.GetUnassignedWishesStreamUseCase
@@ -47,7 +47,7 @@ class SelectionViewModel(
     fun onToggleAll() {
         _uiState.update { state ->
             if (state.isSelectionFixed) return@update state
-            val selected = if (state.isAllSelected) emptySet() else state.wishes.mapTo(mutableSetOf()) { it.wish.id }
+            val selected = if (state.isAllSelected) emptySet() else state.wishes.mapTo(mutableSetOf()) { it.id }
             state.copy(selectedIds = selected)
         }
     }
@@ -60,7 +60,7 @@ class SelectionViewModel(
         _uiState.update { it.copy(isCreating = true) }
         viewModelScope.launch {
             try {
-                createBingoCardUseCase(state.selectedWishes.map { it.wish })
+                createBingoCardUseCase(state.selectedWishes)
                 _uiState.update { it.copy(isCreated = true) }
             } catch (e: Exception) {
                 // The selection stays as it was, so the user can simply try again.
@@ -73,7 +73,7 @@ class SelectionViewModel(
 }
 
 data class SelectionUiState(
-    val wishes: List<UnassignedWish> = emptyList(),
+    val wishes: List<Wish> = emptyList(),
     /** Can hold a wish that has since left the list; [selectedWishes] is what counts. */
     val selectedIds: Set<WishId> = emptySet(),
     val isLoaded: Boolean = false,
@@ -81,7 +81,7 @@ data class SelectionUiState(
     /** Set once the card exists, so the screen can leave. */
     val isCreated: Boolean = false,
 ) {
-    val selectedWishes: List<UnassignedWish> get() = wishes.filter { it.wish.id in selectedIds }
+    val selectedWishes: List<Wish> get() = wishes.filter { it.id in selectedIds }
 
     val selectedCount: Int get() = selectedWishes.size
 
