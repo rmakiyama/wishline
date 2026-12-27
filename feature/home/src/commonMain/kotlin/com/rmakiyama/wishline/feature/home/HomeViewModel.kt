@@ -4,9 +4,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.rmakiyama.wishline.core.ui.component.CARD_LABEL_MAX_LENGTH
 import com.rmakiyama.wishline.core.ui.component.WishAction
+import com.rmakiyama.wishline.domain.Bingo
 import com.rmakiyama.wishline.domain.BingoCard
 import com.rmakiyama.wishline.domain.BingoCardId
-import com.rmakiyama.wishline.domain.BingoLine
 import com.rmakiyama.wishline.domain.HomePosition
 import com.rmakiyama.wishline.domain.Wish
 import com.rmakiyama.wishline.domain.WishId
@@ -212,15 +212,14 @@ class HomeViewModel(
     /** Holds the card as marked before it is stored: the last slot also closes it, taking it off the list. */
     private fun achieve(id: WishId, place: WishPlace) {
         val card = (place as? WishPlace.Card)?.let { _uiState.value.card(it.id) }
-        val marked = card?.marking(id, Clock.System.now())
-        val lines = marked?.completedLines().orEmpty() - card?.completedLines().orEmpty().toSet()
-        if (marked != null && lines.isNotEmpty()) {
+        val bingo = card?.bingoOn(id, Clock.System.now())
+        if (bingo != null) {
             _uiState.update {
                 it.copy(
-                    bingo = Bingo(marked, lines),
+                    bingo = bingo,
                     // The lines are drawn on the front only.
-                    flippedCardIds = it.flippedCardIds - marked.id,
-                    closingCard = marked.takeIf(BingoCard::isFullyMarked),
+                    flippedCardIds = it.flippedCardIds - bingo.card.id,
+                    closingCard = bingo.card.takeIf(BingoCard::isFullyMarked),
                 )
             }
         }
@@ -376,9 +375,6 @@ data class HomeUiState(
 
     fun card(id: BingoCardId): BingoCard? = cards.firstOrNull { it.id == id }
 }
-
-/** [lines] are the ones [card] has just completed, of all it has. */
-data class Bingo(val card: BingoCard, val lines: List<BingoLine>)
 
 data class NextCardUiState(
     val wishes: List<Wish> = emptyList(),

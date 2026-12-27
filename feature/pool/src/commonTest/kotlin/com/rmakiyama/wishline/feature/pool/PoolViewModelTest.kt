@@ -3,19 +3,22 @@ package com.rmakiyama.wishline.feature.pool
 import com.rmakiyama.wishline.core.ui.component.WishAction
 import com.rmakiyama.wishline.domain.BingoCard
 import com.rmakiyama.wishline.domain.BingoCardId
+import com.rmakiyama.wishline.domain.BingoSlot
 import com.rmakiyama.wishline.domain.PooledWish
+import com.rmakiyama.wishline.domain.SlotStatus
 import com.rmakiyama.wishline.domain.Wish
 import com.rmakiyama.wishline.domain.WishId
 import com.rmakiyama.wishline.domain.WishStatus
 import com.rmakiyama.wishline.usecase.AddWishUseCase
 import com.rmakiyama.wishline.usecase.ChangeWishTitleUseCase
 import com.rmakiyama.wishline.usecase.DeleteWishUseCase
-import com.rmakiyama.wishline.usecase.GetClosedBingoCardsStreamUseCase
+import com.rmakiyama.wishline.usecase.GetOpenBingoCardsStreamUseCase
 import com.rmakiyama.wishline.usecase.GetPooledWishesStreamUseCase
 import com.rmakiyama.wishline.usecase.MarkWishDoneUseCase
 import com.rmakiyama.wishline.usecase.MarkWishSomedayUseCase
 import com.rmakiyama.wishline.usecase.RestoreWishUseCase
 import dev.mokkery.MockMode
+import dev.mokkery.answering.calls
 import dev.mokkery.answering.returns
 import dev.mokkery.answering.throws
 import dev.mokkery.every
@@ -38,7 +41,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
-import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -61,8 +64,9 @@ class PoolViewModelTest {
     private val getPooledWishes = mock<GetPooledWishesStreamUseCase> {
         every { invoke() } returns pooled
     }
-    private val getClosedCards = mock<GetClosedBingoCardsStreamUseCase> {
-        every { invoke() } returns flowOf(listOf(closedCard("c0"), closedCard("c1")))
+    private val openCards = MutableStateFlow(listOf(card("c0", marked = emptySet())))
+    private val getOpenCards = mock<GetOpenBingoCardsStreamUseCase> {
+        every { invoke() } returns openCards
     }
     private val addWish = mock<AddWishUseCase> {
         everySuspend { invoke(any<String>()) } returns Unit
@@ -232,19 +236,89 @@ class PoolViewModelTest {
 
     @Test
     fun `given the last slot of a card, when it is achieved, then the screen is told to show the closed card`() = runTest(dispatcher) {
-        everySuspend { markDone.invoke(any()) } returns BingoCardId("c1")
-        val vm = viewModelWithSheet(pooled("w1", WishStatus.Planned(at(1)), openCardNumber = 3))
+        val vm = viewModelWithLastSlotAchieved()
 
-        vm.onWishAction(WishAction.Achieve)
+        vm.uiState.value.closedCard?.id shouldBe BingoCardId("c1")
+    }
 
-        vm.uiState.value.closedCard shouldBe closedCard("c1")
+    @Test
+    fun `given the last slot of a card, when it is achieved, then its lines are celebrated on the full card`() = runTest(dispatcher) {
+        val vm = viewModelWithLastSlotAchieved()
+
+        vm.uiState.value.bingo?.card?.isFullyMarked shouldBe true
+    }
+
+    @Test
+    fun `given the lines of a closed card have been celebrated, then the closed card stays in front`() = runTest(dispatcher) {
+        val vm = viewModelWithLastSlotAchieved()
+
+        vm.onBingoDismissed()
+
+        vm.uiState.value.cardInFront?.id shouldBe BingoCardId("c1")
+    }
+
+    @Test
+    fun `given a line with one slot left, when it is achieved, then that line is celebrated`() = runTest(dispatcher) {
+        val vm = viewModelAchieving("c1-4", card("c1", marked = setOf(0, 1, 2, 3)))
+
+        vm.uiState.value.bingo?.lines?.map { it.positions } shouldBe listOf(listOf(0, 1, 2, 3, 4))
+    }
+
+    @Test
+    fun `given a line was celebrated, when another one is completed, then only the new one is celebrated`() = runTest(dispatcher) {
+        val vm = viewModelAchieving("c1-9", card("c1", marked = (0..8).toSet()))
+
+        vm.uiState.value.bingo?.lines?.map { it.positions } shouldBe listOf(listOf(5, 6, 7, 8, 9))
+    }
+
+    @Test
+    fun `given lines have been celebrated on an open card, then no card stays in front`() = runTest(dispatcher) {
+        val vm = viewModelAchieving("c1-4", card("c1", marked = setOf(0, 1, 2, 3)))
+
+        vm.onBingoDismissed()
+
+        vm.uiState.value.cardInFront.shouldBeNull()
+    }
+
+    @Test
+    fun `when an achieved wish completes no line, then nothing is celebrated`() = runTest(dispatcher) {
+        val vm = viewModelAchieving("c1-3", card("c1", marked = setOf(0, 1, 2)))
+
+        vm.uiState.value.cardInFront.shouldBeNull()
+    }
+
+    @Test
+    fun `when a wish on no card is achieved, then nothing is celebrated`() = runTest(dispatcher) {
+        val vm = viewModelAchieving("w1", card("c1", marked = setOf(0, 1, 2, 3)))
+
+        vm.uiState.value.cardInFront.shouldBeNull()
+    }
+
+    @Test
+    fun `given the last slot of a card is celebrated, when a line of another card is completed, then the first stays in front`() =
+        runTest(dispatcher) {
+            val vm = viewModelWithLastSlotAchieved()
+            everySuspend { markDone.invoke(any()) } returns null
+            openCards.value += card("c2", marked = setOf(0, 1, 2, 3))
+
+            vm.onWishClick(pooled("c2-4", WishStatus.Planned(at(1)), openCardNumber = 4))
+            vm.onWishAction(WishAction.Achieve)
+
+            vm.uiState.value.closedCard?.id shouldBe BingoCardId("c1")
+        }
+
+    @Test
+    fun `given storing fails, when a line would be completed, then nothing is celebrated`() = runTest(dispatcher) {
+        everySuspend { markDone.invoke(any()) } throws IllegalStateException()
+
+        val vm = viewModelAchieving("c1-4", card("c1", marked = setOf(0, 1, 2, 3)))
+
+        vm.uiState.value.cardInFront.shouldBeNull()
     }
 
     @Test
     fun `given a closed card has been shown, then it is not asked to show it again`() = runTest(dispatcher) {
-        everySuspend { markDone.invoke(any()) } returns BingoCardId("c1")
-        val vm = viewModelWithSheet(pooled("w1", WishStatus.Planned(at(1)), openCardNumber = 3))
-        vm.onWishAction(WishAction.Achieve)
+        val vm = viewModelWithLastSlotAchieved()
 
         vm.onClosedCardShown()
 
@@ -337,7 +411,7 @@ class PoolViewModelTest {
 
     private fun viewModel() = PoolViewModel(
         getPooledWishesStream = getPooledWishes,
-        getClosedBingoCardsStream = getClosedCards,
+        getOpenBingoCardsStream = getOpenCards,
         addWishUseCase = addWish,
         changeWishTitleUseCase = changeTitle,
         markWishDoneUseCase = markDone,
@@ -362,13 +436,35 @@ class PoolViewModelTest {
         return vm.uiState.value.visibleWishes.map { it.wish.id.value }
     }
 
-    private fun closedCard(id: String) = BingoCard(
+    private fun viewModelAchieving(wishId: String, card: BingoCard): PoolViewModel {
+        openCards.value += card
+        return viewModelWithSheet(pooled(wishId, WishStatus.Planned(at(1)), openCardNumber = 3)).apply {
+            onWishAction(WishAction.Achieve)
+        }
+    }
+
+    private fun viewModelWithLastSlotAchieved(): PoolViewModel {
+        everySuspend { markDone.invoke(any()) } calls {
+            openCards.update { cards -> cards.filterNot { it.id == BingoCardId("c1") } }
+            BingoCardId("c1")
+        }
+        return viewModelAchieving("c1-24", card("c1", marked = (0..23).toSet()))
+    }
+
+    private fun card(id: String, marked: Set<Int>) = BingoCard(
         id = BingoCardId(id),
-        number = 1,
+        number = 3,
         label = null,
         createdAt = at(1),
-        closedAt = at(2),
-        slots = emptyList(),
+        closedAt = null,
+        slots = (0 until BingoCard.SLOT_COUNT).map { position ->
+            val isMarked = position in marked
+            BingoSlot(
+                position = position,
+                wish = pooled("$id-$position", if (isMarked) WishStatus.Done(at(2)) else WishStatus.Planned(at(1))).wish,
+                status = if (isMarked) SlotStatus.Marked(at(2)) else SlotStatus.Unmarked,
+            )
+        },
     )
 
     private fun pooled(

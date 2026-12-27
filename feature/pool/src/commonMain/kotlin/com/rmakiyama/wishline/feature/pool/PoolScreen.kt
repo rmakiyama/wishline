@@ -77,12 +77,15 @@ fun PoolScreen(
             onFilterSelect = viewModel::onFilterSelect,
             onWishClick = viewModel::onWishClick,
             onAddClick = viewModel::onAddClick,
-            modifier = if (uiState.closedCard != null) Modifier.inert() else Modifier,
+            modifier = if (uiState.cardInFront != null) Modifier.inert() else Modifier,
         )
-        uiState.closedCard?.let { card ->
-            ClosedCardOverlay(
+        uiState.cardInFront?.let { card ->
+            CardOverlay(
                 card = card,
-                onFinished = {
+                bingo = uiState.bingo,
+                isClosed = uiState.closedCard != null,
+                onBingoDismissed = viewModel::onBingoDismissed,
+                onClosed = {
                     onCardClosed(card.id)
                     // Covers the list until the archive does, or until the user has gone back before that.
                     try {
