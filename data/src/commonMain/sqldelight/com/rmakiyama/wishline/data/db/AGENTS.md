@@ -15,6 +15,7 @@ erDiagram
         TEXT status "PLANNED / DONE / SOMEDAY"
         INTEGER status_at
         INTEGER created_at
+        INTEGER deleted_at "NULL unless deleted; set only on a wish a closed card lists"
     }
     bingo_card {
         TEXT id PK

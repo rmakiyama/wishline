@@ -5,7 +5,6 @@ import com.rmakiyama.wishline.domain.BingoCardLayout
 import com.rmakiyama.wishline.domain.Wish
 import com.rmakiyama.wishline.domain.WishId
 import com.rmakiyama.wishline.domain.WishStatus
-import io.kotest.matchers.booleans.shouldBeFalse
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.collections.shouldContainOnly
@@ -69,16 +68,6 @@ class SQLDelightWishQueriesTest {
     }
 
     @Test
-    fun `given wishes back from a closed card next to a new one, when listing the pool, then only the returned ones have been on a card`() = runTest {
-        givenAnOpenCard("c1", givenWishes(25))
-        cardRepository.close(cardId("c1"), at(3))
-        wishRepository.add(listOf(wish("new", "new")))
-
-        queries.getPooledWishesStream().first().filterNot { it.hasBeenOnCard }
-            .map { it.wish.id.value } shouldContainExactly listOf("new")
-    }
-
-    @Test
     fun `given a card closed with one wish done, when listing the pool, then only that one is marked on a closed card`() = runTest {
         givenAnOpenCard("c1", givenWishes(25))
         wishRepository.changeStatus(WishId("w0"), WishStatus.Done(at(3)))
@@ -125,70 +114,18 @@ class SQLDelightWishQueriesTest {
     }
 
     @Test
-    fun `given wishes added in order, when listing the next card, then they keep that order`() = runTest {
-        givenWishes(3)
-
-        queries.getUnassignedWishesStream().first().map { it.wish.id.value } shouldContainExactly
-            listOf("w0", "w1", "w2")
-    }
-
-    @Test
-    fun `given a wish on an open card, when listing the next card, then it is not offered`() = runTest {
-        val placed = givenWishes(26)
-
-        givenAnOpenCard("c1", placed.take(25))
-
-        queries.getUnassignedWishesStream().first().map { it.wish.id.value } shouldContainExactly
-            listOf("w25")
-    }
-
-    @Test
-    fun `given a wish that was never placed, when listing the next card, then it has not been on a card`() = runTest {
-        givenWishes(1)
-
-        queries.getUnassignedWishesStream().first().single().hasBeenOnCard.shouldBeFalse()
-    }
-
-    @Test
-    fun `given wishes back from a closed card next to a new one, when listing the next card, then only the returned ones have been on a card`() = runTest {
-        val placed = givenWishes(26)
-        givenAnOpenCard("c1", placed.take(25))
+    fun `given a wish back from a closed card, when it is deleted, then the pool no longer lists it`() = runTest {
+        givenAnOpenCard("c1", givenWishes(25))
         cardRepository.close(cardId("c1"), at(3))
 
-        val onCard = queries.getUnassignedWishesStream().first()
-            .filter { it.hasBeenOnCard }
-            .map { it.wish.id.value }
+        queries.getPooledWishesStream().test {
+            awaitItem().size shouldBe 25
 
-        onCard shouldContainExactly placed.take(25).map { it.id.value }
-    }
+            wishRepository.delete(WishId("w0"), at(4))
 
-    @Test
-    fun `given the next card is observed, when a card is closed, then it emits again`() = runTest {
-        val placed = givenWishes(25)
-        givenAnOpenCard("c1", placed)
-
-        queries.getUnassignedWishesStream().test {
-            awaitItem() shouldBe emptyList()
-
-            cardRepository.close(cardId("c1"), at(3))
-
-            awaitItem().map { it.wish.id.value } shouldContainExactly placed.map { it.id.value }
+            awaitItem().map { it.wish.id.value } shouldContainExactly (24 downTo 1).map { "w$it" }
             cancelAndIgnoreRemainingEvents()
         }
-    }
-
-    @Test
-    fun `given a card about to be closed, then what it says it hands back is what comes back`() = runTest {
-        val placed = givenWishes(25)
-        givenAnOpenCard("c1", placed)
-        wishRepository.changeStatus(placed[0].id, WishStatus.Done(at(3)))
-        wishRepository.changeStatus(placed[1].id, WishStatus.Someday(at(3)))
-        val card = cardRepository.getOpenCardsStream().first().single()
-
-        cardRepository.close(cardId("c1"), at(4))
-
-        queries.getUnassignedWishesStream().first().map { it.wish.id } shouldContainExactly
-            card.wishesReturningOnClose().map { it.id }
     }
 
     @Test

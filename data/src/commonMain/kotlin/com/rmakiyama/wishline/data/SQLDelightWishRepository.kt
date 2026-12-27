@@ -29,6 +29,10 @@ class SQLDelightWishRepository(
         return wishQueries.selectAll(::toWish).asFlow().mapToList(Dispatchers.IO)
     }
 
+    override fun getUnassignedWishesStream(): Flow<List<Wish>> {
+        return wishQueries.selectUnassigned(::toWish).asFlow().mapToList(Dispatchers.IO)
+    }
+
     override suspend fun add(wishes: List<Wish>) {
         withContext(Dispatchers.IO) {
             database.transaction {
@@ -80,12 +84,20 @@ class SQLDelightWishRepository(
         }
     }
 
-    override suspend fun delete(id: WishId) {
+    /** A closed card reads its wishes and their history, so for a wish it lists both have to stay. */
+    override suspend fun delete(id: WishId, at: Instant) {
         withContext(Dispatchers.IO) {
             database.transaction {
-                statusChangeQueries.deleteByWish(id.value)
-                titleChangeQueries.deleteByWish(id.value)
-                wishQueries.delete(id.value)
+                check(wishQueries.countDeletable(id.value).executeAsOne() == 1L) {
+                    "Only a planned wish that sits on no open card can be deleted"
+                }
+                if (slotQueries.countSlotsForWish(id.value).executeAsOne() > 0L) {
+                    wishQueries.markDeleted(deleted_at = at.toEpochMilliseconds(), id = id.value)
+                } else {
+                    statusChangeQueries.deleteByWish(id.value)
+                    titleChangeQueries.deleteByWish(id.value)
+                    wishQueries.delete(id.value)
+                }
             }
         }
     }

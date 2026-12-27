@@ -1,7 +1,6 @@
 package com.rmakiyama.wishline.feature.home
 
 import com.rmakiyama.wishline.domain.BingoCardId
-import com.rmakiyama.wishline.domain.UnassignedWish
 import com.rmakiyama.wishline.domain.Wish
 import com.rmakiyama.wishline.domain.WishId
 import com.rmakiyama.wishline.domain.WishStatus
@@ -37,7 +36,7 @@ import kotlin.time.Instant
 class SelectionViewModelTest {
 
     private val dispatcher = UnconfinedTestDispatcher()
-    private val unassigned = MutableStateFlow(unassigned(27))
+    private val unassigned = MutableStateFlow(wishes(27))
 
     private val getUnassigned = mock<GetUnassignedWishesStreamUseCase> {
         every { invoke() } returns unassigned
@@ -107,7 +106,7 @@ class SelectionViewModelTest {
         val vm = viewModel()
         vm.onToggle(WishId("w26"))
 
-        unassigned.value = unassigned(26)
+        unassigned.value = wishes(26)
 
         vm.uiState.value.selectedCount shouldBe 0
     }
@@ -154,7 +153,7 @@ class SelectionViewModelTest {
     @Test
     fun `given 25 are selected, when they leave the list for the new card, then the count stays`() = runTest(dispatcher) {
         everySuspend { createCard.invoke(any()) } calls {
-            unassigned.value = unassigned(27).drop(25)
+            unassigned.value = wishes(27).drop(25)
             BingoCardId("card-1")
         }
         val vm = viewModel()
@@ -172,7 +171,7 @@ class SelectionViewModelTest {
         select(vm, 25)
         vm.onCreate()
 
-        unassigned.value = unassigned(24)
+        unassigned.value = wishes(24)
 
         vm.uiState.value.selectedCount shouldBe 24
     }
@@ -275,9 +274,6 @@ class SelectionViewModelTest {
     private fun select(vm: SelectionViewModel, count: Int) {
         repeat(count) { vm.onToggle(WishId("w$it")) }
     }
-
-    private fun unassigned(count: Int): List<UnassignedWish> =
-        wishes(count).map { UnassignedWish(it, hasBeenOnCard = false) }
 
     private fun wishes(count: Int): List<Wish> = List(count) { index ->
         Wish(

@@ -40,7 +40,7 @@ import com.rmakiyama.wishline.core.ui.icon.WlIcons
 import com.rmakiyama.wishline.designsystem.component.WlAppBar
 import com.rmakiyama.wishline.designsystem.theme.WlTheme
 import com.rmakiyama.wishline.domain.BingoCard
-import com.rmakiyama.wishline.domain.UnassignedWish
+import com.rmakiyama.wishline.domain.Wish
 import com.rmakiyama.wishline.domain.WishId
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 import org.jetbrains.compose.resources.stringResource
@@ -127,11 +127,11 @@ private fun SelectionScreen(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(bottom = FADE_HEIGHT),
                 ) {
-                    items(uiState.wishes, key = { it.wish.id.value }) { unassigned ->
+                    items(uiState.wishes, key = { it.id.value }) { wish ->
                         SelectionRow(
-                            wish = unassigned,
-                            isSelected = unassigned.wish.id in uiState.selectedIds,
-                            onToggle = { onToggle(unassigned.wish.id) },
+                            wish = wish,
+                            isSelected = wish.id in uiState.selectedIds,
+                            onToggle = { onToggle(wish.id) },
                         )
                     }
                 }
@@ -209,7 +209,7 @@ private fun CountChip(text: String, containerColor: Color, contentColor: Color) 
 
 @Composable
 private fun SelectionRow(
-    wish: UnassignedWish,
+    wish: Wish,
     isSelected: Boolean,
     onToggle: () -> Unit,
 ) {
@@ -225,7 +225,7 @@ private fun SelectionRow(
     ) {
         CheckMark(isSelected = isSelected)
         Text(
-            text = wish.wish.title,
+            text = wish.title,
             style = WlTheme.typography.bodyLarge,
             color = WlTheme.colorScheme.onSurface,
             modifier = Modifier.weight(1f),

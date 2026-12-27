@@ -15,6 +15,7 @@ erDiagram
         TEXT status "PLANNED / DONE / SOMEDAY"
         INTEGER status_at
         INTEGER created_at
+        INTEGER deleted_at "削除するまで NULL。入るのは、クローズしたカードに乗っている Wish だけ"
     }
     bingo_card {
         TEXT id PK

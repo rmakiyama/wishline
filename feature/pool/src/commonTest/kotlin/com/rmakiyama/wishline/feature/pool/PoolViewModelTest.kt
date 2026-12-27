@@ -138,20 +138,14 @@ class PoolViewModelTest {
     }
 
     @Test
-    fun `given a wish that has never been on a card, when it is opened, then it offers achieve, someday and delete`() = runTest(dispatcher) {
+    fun `given a wish on the next card, when it is opened, then it offers achieve, someday and delete`() = runTest(dispatcher) {
         actionsFor(pooled("w1", WishStatus.Planned(at(1)))) shouldContainExactly
             listOf(WishAction.Achieve, WishAction.Someday, WishAction.Delete)
     }
 
     @Test
-    fun `given a wish back from a closed card, when it is opened, then delete is not offered`() = runTest(dispatcher) {
-        actionsFor(pooled("w1", WishStatus.Planned(at(1)), hasBeenOnCard = true)) shouldContainExactly
-            listOf(WishAction.Achieve, WishAction.Someday)
-    }
-
-    @Test
     fun `given a planned wish on an open card, when it is opened, then it offers achieve and someday`() = runTest(dispatcher) {
-        actionsFor(pooled("w1", WishStatus.Planned(at(1)), openCardNumber = 3, hasBeenOnCard = true)) shouldContainExactly
+        actionsFor(pooled("w1", WishStatus.Planned(at(1)), openCardNumber = 3)) shouldContainExactly
             listOf(WishAction.Achieve, WishAction.Someday)
     }
 
@@ -163,7 +157,7 @@ class PoolViewModelTest {
     @Test
     fun `given a wish done on a closed card, when it is opened, then it offers nothing`() = runTest(dispatcher) {
         actionsFor(
-            pooled("w1", WishStatus.Done(at(2)), hasBeenOnCard = true, isMarkedOnClosedCard = true),
+            pooled("w1", WishStatus.Done(at(2)), isMarkedOnClosedCard = true),
         ).shouldBeEmpty()
     }
 
@@ -219,7 +213,7 @@ class PoolViewModelTest {
     @Test
     fun `given a wish done on a closed card, when undo is chosen, then nothing happens`() = runTest(dispatcher) {
         viewModelWithSheet(
-            pooled("w1", WishStatus.Done(at(2)), hasBeenOnCard = true, isMarkedOnClosedCard = true),
+            pooled("w1", WishStatus.Done(at(2)), isMarkedOnClosedCard = true),
         ).onWishAction(WishAction.UndoAchieve)
 
         verifySuspend(not) { restore.invoke(any()) }
@@ -381,12 +375,10 @@ class PoolViewModelTest {
         id: String,
         status: WishStatus,
         openCardNumber: Int? = null,
-        hasBeenOnCard: Boolean = false,
         isMarkedOnClosedCard: Boolean = false,
     ) = PooledWish(
         wish = Wish(id = WishId(id), title = id, status = status, createdAt = at(1)),
         openCardNumber = openCardNumber,
-        hasBeenOnCard = hasBeenOnCard,
         isMarkedOnClosedCard = isMarkedOnClosedCard,
     )
 

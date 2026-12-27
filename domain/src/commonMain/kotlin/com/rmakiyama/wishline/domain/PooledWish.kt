@@ -4,6 +4,5 @@ package com.rmakiyama.wishline.domain
 data class PooledWish(
     val wish: Wish,
     val openCardNumber: Int?,
-    val hasBeenOnCard: Boolean,
     val isMarkedOnClosedCard: Boolean,
 )

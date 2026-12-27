@@ -8,7 +8,6 @@ import com.rmakiyama.wishline.domain.BingoCard
 import com.rmakiyama.wishline.domain.BingoCardId
 import com.rmakiyama.wishline.domain.BingoLine
 import com.rmakiyama.wishline.domain.HomePosition
-import com.rmakiyama.wishline.domain.UnassignedWish
 import com.rmakiyama.wishline.domain.Wish
 import com.rmakiyama.wishline.domain.WishId
 import com.rmakiyama.wishline.domain.WishStatus
@@ -139,7 +138,7 @@ class HomeViewModel(
         }
         viewModelScope.launch {
             try {
-                val id = createBingoCardUseCase(nextCard.wishes.map { it.wish })
+                val id = createBingoCardUseCase(nextCard.wishes)
                 _uiState.first { state -> state.cards.any { it.id == id } }
             } catch (e: Exception) {
                 // The next card stays as it was, so the user can simply try again.
@@ -382,7 +381,7 @@ data class HomeUiState(
 data class Bingo(val card: BingoCard, val lines: List<BingoLine>)
 
 data class NextCardUiState(
-    val wishes: List<UnassignedWish> = emptyList(),
+    val wishes: List<Wish> = emptyList(),
     val input: String = "",
     val isCreating: Boolean = false,
 ) {
@@ -404,7 +403,7 @@ sealed interface CardDialog {
 }
 
 sealed interface WishPlace {
-    data class NextCard(val hasBeenOnCard: Boolean) : WishPlace
+    data object NextCard : WishPlace
     data class Card(val id: BingoCardId, val number: Int) : WishPlace
 }
 
@@ -421,11 +420,7 @@ data class WishSheetState(
     /** A wish on the next card is always planned, so its place alone decides. */
     val actions: List<WishAction>
         get() = when (place) {
-            is WishPlace.NextCard -> buildList {
-                add(WishAction.Achieve)
-                add(WishAction.Someday)
-                if (!place.hasBeenOnCard) add(WishAction.Delete)
-            }
+            WishPlace.NextCard -> listOf(WishAction.Achieve, WishAction.Someday, WishAction.Delete)
             is WishPlace.Card -> when (wish.status) {
                 is WishStatus.Planned -> listOf(WishAction.Achieve, WishAction.Someday)
                 is WishStatus.Done -> listOf(WishAction.UndoAchieve)

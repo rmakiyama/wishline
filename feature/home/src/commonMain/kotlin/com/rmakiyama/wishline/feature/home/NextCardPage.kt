@@ -27,7 +27,6 @@ import com.rmakiyama.wishline.core.ui.component.WlTextField
 import com.rmakiyama.wishline.core.ui.icon.WlIcons
 import com.rmakiyama.wishline.designsystem.theme.WlTheme
 import com.rmakiyama.wishline.domain.BingoCard
-import com.rmakiyama.wishline.domain.UnassignedWish
 import com.rmakiyama.wishline.domain.Wish
 import org.jetbrains.compose.resources.stringResource
 
@@ -38,7 +37,7 @@ internal fun NextCardPage(
     onAddWish: () -> Unit,
     onCreateCard: () -> Unit,
     onSelectClick: () -> Unit,
-    onWishClick: (UnassignedWish) -> Unit,
+    onWishClick: (Wish) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val spacing = WlTheme.spacing
@@ -57,8 +56,8 @@ internal fun NextCardPage(
                 .weight(1f),
             reverseLayout = true,
         ) {
-            items(uiState.wishes.asReversed(), key = { it.wish.id.value }) { unassigned ->
-                WishRow(wish = unassigned.wish, onClick = { onWishClick(unassigned) })
+            items(uiState.wishes.asReversed(), key = { it.id.value }) { wish ->
+                WishRow(wish = wish, onClick = { onWishClick(wish) })
                 HorizontalDivider(color = WlTheme.colorScheme.surfaceContainerHigh)
             }
         }

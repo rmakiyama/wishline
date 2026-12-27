@@ -197,11 +197,7 @@ data class WishSheetState(
 ) {
     val actions: List<WishAction>
         get() = when (pooled.place) {
-            PoolPlace.NextCard -> buildList {
-                add(WishAction.Achieve)
-                add(WishAction.Someday)
-                if (!pooled.hasBeenOnCard) add(WishAction.Delete)
-            }
+            PoolPlace.NextCard -> listOf(WishAction.Achieve, WishAction.Someday, WishAction.Delete)
             is PoolPlace.Card -> listOf(WishAction.Achieve, WishAction.Someday)
             PoolPlace.Done -> if (pooled.isMarkedOnClosedCard) emptyList() else listOf(WishAction.UndoAchieve)
             PoolPlace.Someday -> listOf(WishAction.Restore)

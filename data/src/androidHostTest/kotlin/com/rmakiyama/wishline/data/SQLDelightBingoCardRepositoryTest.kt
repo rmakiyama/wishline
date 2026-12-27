@@ -17,7 +17,6 @@ class SQLDelightBingoCardRepositoryTest {
 
     private val database = inMemoryDatabase()
     private val wishRepository = SQLDelightWishRepository(database)
-    private val wishQueries = SQLDelightWishQueries(database)
     private val cardRepository = SQLDelightBingoCardRepository(database)
 
     @Test
@@ -101,7 +100,7 @@ class SQLDelightBingoCardRepositoryTest {
 
         cardRepository.close(cardId("c1"), at(4))
 
-        wishQueries.getUnassignedWishesStream().first().map { it.wish.id.value } shouldContainExactly
+        wishRepository.getUnassignedWishesStream().first().map { it.id.value } shouldContainExactly
             (2 until 25).map { "w$it" }
     }
 
@@ -278,6 +277,30 @@ class SQLDelightBingoCardRepositoryTest {
         }
 
         cardRepository.getOpenCardsStream().first().map { it.id.value } shouldContainExactly listOf("c1")
+    }
+
+    @Test
+    fun `given a deleted wish, when a card is created with it, then the create fails`() = runTest {
+        val placed = givenWishes(25)
+        givenAnOpenCard("c1", placed)
+        cardRepository.close(cardId("c1"), at(3))
+        wishRepository.delete(WishId("w0"), at(4))
+
+        assertFailsWith<IllegalStateException> {
+            cardRepository.create(cardId("c2"), BingoCardLayout.of(placed), at(5))
+        }
+    }
+
+    @Test
+    fun `given a wish renamed after its card closed, when it is deleted, then its slot is as it was at the close`() = runTest {
+        givenAnOpenCard("c1", givenWishes(25))
+        cardRepository.close(cardId("c1"), at(3))
+        val closed = cardRepository.getClosedCardsStream().first()
+        wishRepository.changeTitle(WishId("w0"), "renamed", at(4))
+
+        wishRepository.delete(WishId("w0"), at(5))
+
+        cardRepository.getClosedCardsStream().first() shouldBe closed
     }
 
     @Test

@@ -15,7 +15,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.util.lerp
 import com.rmakiyama.wishline.domain.BingoCard
-import com.rmakiyama.wishline.domain.UnassignedWish
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.sin
@@ -110,9 +109,9 @@ private const val CAMERA_UNIT_PIXELS = 72f
 internal fun ShuffledCardBack(card: BingoCard, filledCard: NextCardUiState?, modifier: Modifier = Modifier) {
     val uiState = remember(card, filledCard) {
         val wishIds = card.slots.map { it.wish.id }.toSet()
-        filledCard?.takeIf { filled -> filled.wishes.map { it.wish.id }.toSet() == wishIds }
+        filledCard?.takeIf { filled -> filled.wishes.map { it.id }.toSet() == wishIds }
             ?: NextCardUiState(
-                wishes = card.slots.map { UnassignedWish(it.wish, hasBeenOnCard = false) }.sortedBy { it.wish.createdAt },
+                wishes = card.slots.map { it.wish }.sortedBy { it.createdAt },
                 isCreating = true,
             )
     }

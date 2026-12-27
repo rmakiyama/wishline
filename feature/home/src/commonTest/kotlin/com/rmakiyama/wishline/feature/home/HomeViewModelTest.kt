@@ -6,7 +6,6 @@ import com.rmakiyama.wishline.domain.BingoLine
 import com.rmakiyama.wishline.domain.BingoSlot
 import com.rmakiyama.wishline.domain.HomePosition
 import com.rmakiyama.wishline.domain.SlotStatus
-import com.rmakiyama.wishline.domain.UnassignedWish
 import com.rmakiyama.wishline.domain.Wish
 import com.rmakiyama.wishline.domain.WishId
 import com.rmakiyama.wishline.domain.WishStatus
@@ -58,7 +57,7 @@ class HomeViewModelTest {
 
     private val dispatcher = UnconfinedTestDispatcher()
     private val openCards = MutableStateFlow<List<BingoCard>>(emptyList())
-    private val unassigned = MutableStateFlow<List<UnassignedWish>>(emptyList())
+    private val unassigned = MutableStateFlow<List<Wish>>(emptyList())
 
     private val getOpenCards = mock<GetOpenBingoCardsStreamUseCase> {
         every { invoke() } returns openCards
@@ -250,7 +249,7 @@ class HomeViewModelTest {
 
     @Test
     fun `given fewer than 25 wishes, then the next card is still filling`() = runTest(dispatcher) {
-        unassigned.value = unassigned(24)
+        unassigned.value = wishes(24)
         val vm = viewModel()
 
         vm.uiState.value.nextCard.readiness shouldBe NextCardReadiness.Filling
@@ -258,7 +257,7 @@ class HomeViewModelTest {
 
     @Test
     fun `given exactly 25 wishes, then the next card is ready`() = runTest(dispatcher) {
-        unassigned.value = unassigned(25)
+        unassigned.value = wishes(25)
         val vm = viewModel()
 
         vm.uiState.value.nextCard.readiness shouldBe NextCardReadiness.Ready
@@ -266,7 +265,7 @@ class HomeViewModelTest {
 
     @Test
     fun `given more than 25 wishes, then the next card is overflowing`() = runTest(dispatcher) {
-        unassigned.value = unassigned(26)
+        unassigned.value = wishes(26)
         val vm = viewModel()
 
         vm.uiState.value.nextCard.readiness shouldBe NextCardReadiness.Overflowing
@@ -305,7 +304,7 @@ class HomeViewModelTest {
     @Test
     fun `given 25 wishes, when a card is created, then those wishes make the card`() = runTest(dispatcher) {
         val wishes = wishes(25)
-        unassigned.value = wishes.map { UnassignedWish(it, hasBeenOnCard = false) }
+        unassigned.value = wishes
         val vm = viewModel()
 
         vm.onCreateCard()
@@ -346,7 +345,7 @@ class HomeViewModelTest {
 
     @Test
     fun `given 25 wishes, when a card is created, then the screen waits for the card to appear`() = runTest(dispatcher) {
-        unassigned.value = unassigned(25)
+        unassigned.value = wishes(25)
         val vm = viewModel()
 
         vm.onCreateCard()
@@ -356,7 +355,7 @@ class HomeViewModelTest {
 
     @Test
     fun `given a card is being created, when its wishes leave the list before it appears, then the next card keeps them`() = runTest(dispatcher) {
-        val waiting = unassigned(25)
+        val waiting = wishes(25)
         unassigned.value = waiting
         val vm = viewModel()
         vm.onCreateCard()
@@ -368,7 +367,7 @@ class HomeViewModelTest {
 
     @Test
     fun `given a card is being created, when it appears, then the next card is empty`() = runTest(dispatcher) {
-        unassigned.value = unassigned(25)
+        unassigned.value = wishes(25)
         val vm = viewModel()
         vm.onCreateCard()
         unassigned.value = emptyList()
@@ -399,7 +398,7 @@ class HomeViewModelTest {
 
     @Test
     fun `given 24 wishes, when a card is created, then nothing happens`() = runTest(dispatcher) {
-        unassigned.value = unassigned(24)
+        unassigned.value = wishes(24)
         val vm = viewModel()
 
         vm.onCreateCard()
@@ -409,7 +408,7 @@ class HomeViewModelTest {
 
     @Test
     fun `given 26 wishes, when a card is created, then nothing happens`() = runTest(dispatcher) {
-        unassigned.value = unassigned(26)
+        unassigned.value = wishes(26)
         val vm = viewModel()
 
         vm.onCreateCard()
@@ -420,7 +419,7 @@ class HomeViewModelTest {
     @Test
     fun `given creation fails, when a card is created, then the next card can be used again`() = runTest(dispatcher) {
         everySuspend { createCard.invoke(any()) } throws IllegalStateException("disk full")
-        unassigned.value = unassigned(25)
+        unassigned.value = wishes(25)
         val vm = viewModel()
 
         vm.onCreateCard()
@@ -432,25 +431,25 @@ class HomeViewModelTest {
     @Test
     fun `given creation failed, when a wish is added, then the next card shows it`() = runTest(dispatcher) {
         everySuspend { createCard.invoke(any()) } throws IllegalStateException("already on an open card")
-        unassigned.value = unassigned(25)
+        unassigned.value = wishes(25)
         val vm = viewModel()
         vm.onCreateCard()
 
-        unassigned.value = unassigned(26)
+        unassigned.value = wishes(26)
 
-        vm.uiState.value.nextCard.wishes shouldBe unassigned(26)
+        vm.uiState.value.nextCard.wishes shouldBe wishes(26)
     }
 
     @Test
     fun `given a card is made from the next card, when the next card empties, then its wishes are kept in order`() = runTest(dispatcher) {
-        unassigned.value = unassigned(25).reversed()
+        unassigned.value = wishes(25).reversed()
         val vm = viewModel()
         vm.onCreateCard()
 
         unassigned.value = emptyList()
         openCards.value = listOf(card("card-1"))
 
-        vm.uiState.value.filledCard?.wishes shouldBe unassigned(25).reversed()
+        vm.uiState.value.filledCard?.wishes shouldBe wishes(25).reversed()
     }
 
     @Test
@@ -477,28 +476,9 @@ class HomeViewModelTest {
     fun `given a wish on the next card, when it is opened, then it offers achieve, someday and delete`() = runTest(dispatcher) {
         val vm = viewModel()
 
-        vm.onWishClick(wishes(1).first(), WishPlace.NextCard(hasBeenOnCard = false))
+        vm.onWishClick(wishes(1).first(), WishPlace.NextCard)
 
         vm.uiState.value.sheet?.actions shouldBe listOf(WishAction.Achieve, WishAction.Someday, WishAction.Delete)
-    }
-
-    @Test
-    fun `given a wish on the next card that has been on a card, when it is opened, then it offers achieve and someday`() = runTest(dispatcher) {
-        val vm = viewModel()
-
-        vm.onWishClick(wishes(1).first(), WishPlace.NextCard(hasBeenOnCard = true))
-
-        vm.uiState.value.sheet?.actions shouldBe listOf(WishAction.Achieve, WishAction.Someday)
-    }
-
-    @Test
-    fun `given a wish on the next card that has been on a card, when delete is chosen, then nothing happens`() = runTest(dispatcher) {
-        val vm = viewModel()
-        vm.onWishClick(wishes(1).first(), WishPlace.NextCard(hasBeenOnCard = true))
-
-        vm.onWishAction(WishAction.Delete)
-
-        verifySuspend(not) { delete.invoke(any()) }
     }
 
     @Test
@@ -586,7 +566,7 @@ class HomeViewModelTest {
     fun `given a wish on the next card, when delete is chosen, then the wish is deleted`() = runTest(dispatcher) {
         val wish = wishes(1).first()
         val vm = viewModel()
-        vm.onWishClick(wish, WishPlace.NextCard(hasBeenOnCard = false))
+        vm.onWishClick(wish, WishPlace.NextCard)
 
         vm.onWishAction(WishAction.Delete)
 
@@ -607,7 +587,7 @@ class HomeViewModelTest {
     fun `given deleting fails, when delete is chosen, then the screen keeps working`() = runTest(dispatcher) {
         everySuspend { delete.invoke(any()) } throws IllegalStateException("still on a card")
         val vm = viewModel()
-        vm.onWishClick(wishes(1).first(), WishPlace.NextCard(hasBeenOnCard = false))
+        vm.onWishClick(wishes(1).first(), WishPlace.NextCard)
 
         vm.onWishAction(WishAction.Delete)
 
@@ -1062,9 +1042,6 @@ class HomeViewModelTest {
             BingoSlot(position = position, wish = wish, status = status)
         },
     )
-
-    private fun unassigned(count: Int): List<UnassignedWish> =
-        wishes(count).map { UnassignedWish(it, hasBeenOnCard = false) }
 
     private fun wishes(count: Int): List<Wish> = List(count) { index ->
         Wish(
