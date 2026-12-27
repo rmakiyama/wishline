@@ -1,4 +1,4 @@
-package com.rmakiyama.wishline.feature.home
+package com.rmakiyama.wishline.core.ui.component
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -17,7 +17,7 @@ import kotlin.math.roundToInt
  * that are tilted each need their own way of being drawn, and iOS prepares those the first time they
  * are, which stops the screen in the middle of the animation.
  */
-internal class StillPicture(private val graphicsContext: GraphicsContext) {
+class StillPicture(private val graphicsContext: GraphicsContext) {
     private val layer = graphicsContext.createGraphicsLayer()
     private var picture by mutableStateOf<ImageBitmap?>(null)
 

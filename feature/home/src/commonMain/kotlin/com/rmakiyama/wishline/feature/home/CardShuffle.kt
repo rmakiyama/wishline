@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.util.lerp
+import com.rmakiyama.wishline.core.ui.component.StillPicture
 import com.rmakiyama.wishline.domain.BingoCard
 import kotlin.math.PI
 import kotlin.math.abs

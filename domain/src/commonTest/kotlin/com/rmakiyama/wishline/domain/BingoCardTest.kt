@@ -49,6 +49,31 @@ class BingoCardTest {
     }
 
     @Test
+    fun `given a row is complete, when the last wish of a column is marked, then only the column is new`() {
+        val card = card(marked = setOf(0, 1, 2, 3, 4, 5, 10, 15))
+
+        val bingo = card.bingoOn(WishId("wish-20"), Instant.fromEpochMilliseconds(0))
+
+        bingo?.lines?.map { it.positions } shouldBe listOf(listOf(0, 5, 10, 15, 20))
+    }
+
+    @Test
+    fun `given a slot is the last of a row and of a column, when it is marked, then both are new`() {
+        val card = card(marked = setOf(1, 2, 3, 4, 5, 10, 15, 20))
+
+        val bingo = card.bingoOn(WishId("wish-0"), Instant.fromEpochMilliseconds(0))
+
+        bingo?.lines?.map { it.positions } shouldBe listOf(listOf(0, 1, 2, 3, 4), listOf(0, 5, 10, 15, 20))
+    }
+
+    @Test
+    fun `given a row with two slots left, when one of them is marked, then there is no bingo`() {
+        val card = card(marked = setOf(0, 1, 2))
+
+        card.bingoOn(WishId("wish-3"), Instant.fromEpochMilliseconds(0)) shouldBe null
+    }
+
+    @Test
     fun `given every slot marked, then the card is fully marked`() {
         val card = card(marked = (0 until BingoCard.SLOT_COUNT).toSet())
 

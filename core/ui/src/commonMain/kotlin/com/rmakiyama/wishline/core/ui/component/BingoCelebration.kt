@@ -1,4 +1,4 @@
-package com.rmakiyama.wishline.feature.home
+package com.rmakiyama.wishline.core.ui.component
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.EaseOutBack
@@ -58,9 +58,14 @@ import androidx.compose.ui.unit.offset
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.util.lerp
-import com.rmakiyama.wishline.core.ui.component.BingoLineLook
+import com.rmakiyama.wishline.core.ui.Res
+import com.rmakiyama.wishline.core.ui.bingo_all
+import com.rmakiyama.wishline.core.ui.bingo_column
+import com.rmakiyama.wishline.core.ui.bingo_diagonal
+import com.rmakiyama.wishline.core.ui.bingo_dismiss
+import com.rmakiyama.wishline.core.ui.bingo_lines
+import com.rmakiyama.wishline.core.ui.bingo_row
 import com.rmakiyama.wishline.designsystem.theme.WlTheme
-import com.rmakiyama.wishline.domain.BingoLine
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.PI
 import kotlin.math.abs
@@ -73,25 +78,25 @@ import kotlin.random.Random
  * The cells of the new lines bounce, a capsule grows over each line, the other cells sink back, and
  * BINGO! drops in under confetti. It then stays until it is dismissed.
  *
- * Read off one clock for the same reasons as [CardShuffle].
+ * [lines] are the new ones only, as the positions of their cells. On a full card every cell is part of
+ * what is being celebrated, and none of them sinks back.
+ *
+ * Read off one clock for the same reasons as [CardClosing].
  */
 @Stable
-internal class BingoCelebration(bingo: Bingo, graphicsContext: GraphicsContext) {
+class BingoCelebration(internal val lines: List<List<Int>>, internal val isFullCard: Boolean, graphicsContext: GraphicsContext) {
     private val title = StillPicture(graphicsContext)
-    private val lines: List<BingoLine> = bingo.lines
-
-    /** On a full card every cell is part of what is being celebrated. */
-    private val dimmedAlpha: Float = if (bingo.card.isFullyMarked) 1f else 0.35f
+    private val dimmedAlpha: Float = if (isFullCard) 1f else 0.35f
     private val clock = Animatable(0f)
     private val leaving = Animatable(0f)
 
     /** From 0 to 1 over [CONFETTI_MILLIS], for each piece to find its place by. */
-    val confettiProgress: Float get() = progress(CONFETTI_START, CONFETTI_MILLIS)
+    internal val confettiProgress: Float get() = progress(CONFETTI_START, CONFETTI_MILLIS)
 
     /** Which bounce of its line a cell takes. A cell on two new lines goes with the earlier one. */
     private val order: Map<Int, Int> = buildMap {
         lines.forEach { line ->
-            line.positions.forEachIndexed { index, position -> put(position, minOf(index, this[position] ?: index)) }
+            line.forEachIndexed { index, position -> put(position, minOf(index, this[position] ?: index)) }
         }
     }
 
@@ -108,12 +113,12 @@ internal class BingoCelebration(bingo: Bingo, graphicsContext: GraphicsContext) 
     }
 
     fun lineLook(positions: List<Int>): BingoLineLook {
-        if (lines.none { it.positions == positions }) return BingoLineLook(alpha = dimmed)
+        if (positions !in lines) return BingoLineLook(alpha = dimmed)
         val drawn = FastOutSlowInEasing.transform(progress(CAPSULE_START, CAPSULE_MILLIS))
         return BingoLineLook(progress = drawn, glow = progress(CAPSULE_START, CAPSULE_MILLIS) * staying)
     }
 
-    val titleModifier: Modifier = Modifier.graphicsLayer {
+    internal val titleModifier: Modifier = Modifier.graphicsLayer {
         val fall = progress(TITLE_START, TITLE_MILLIS)
         translationY = lerp(-240.dp.toPx(), 0f, EaseOutBounce.transform(fall))
         rotationZ = lerp(-18f, TITLE_TILT, EaseOutCubic.transform(fall))
@@ -165,15 +170,14 @@ private const val TITLE_TILT = -6f
 
 /** Covers the screen, and takes a tap anywhere as the way out. */
 @Composable
-internal fun BingoOverlay(
-    bingo: Bingo,
+fun BingoOverlay(
     celebration: BingoCelebration,
     onDismiss: (isForced: Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val currentOnDismiss by rememberUpdatedState(onDismiss)
-    val message = bingoMessage(bingo)
-    val dismissLabel = stringResource(Res.string.home_bingo_dismiss)
+    val message = bingoMessage(celebration)
+    val dismissLabel = stringResource(Res.string.bingo_dismiss)
     val confettiColors = listOf(WlTheme.extendedColors.line, WlTheme.extendedColors.fill, WlTheme.colorScheme.primary)
     BoxWithConstraints(
         modifier = modifier
@@ -190,7 +194,7 @@ internal fun BingoOverlay(
     ) {
         // Clear of the new line: the title is as tall as two rows of the card. A phone on its side has
         // no room above or below the card's cells, only next to them.
-        val isLineAtTop = bingo.lines.all { line -> line.positions.all { it / BingoLine.SIZE < 2 } }
+        val isLineAtTop = celebration.lines.all { line -> line.all { it / SIZE < 2 } }
         val isBesideCells = maxWidth > maxHeight * 2.2f
         // Halfway between the cells, which take up about half of the height, and the edge of the screen.
         val center = if (isBesideCells) maxWidth * 0.75f + maxHeight * 0.12f else maxWidth / 2
@@ -286,20 +290,20 @@ private const val TITLE_WIDTH_RATIO = 88f / 390f
 private const val TITLE_WIDTH_EMS = 3.8f
 
 @Composable
-private fun bingoMessage(bingo: Bingo): String {
-    val line = bingo.lines.singleOrNull()?.positions
+private fun bingoMessage(celebration: BingoCelebration): String {
+    val line = celebration.lines.singleOrNull()
     return when {
-        bingo.card.isFullyMarked -> stringResource(Res.string.home_bingo_all)
-        line == null -> stringResource(Res.string.home_bingo_lines, bingo.lines.size)
-        line.isRow() -> stringResource(Res.string.home_bingo_row, line.first() / BingoLine.SIZE + 1)
-        line.isColumn() -> stringResource(Res.string.home_bingo_column, line.first() + 1)
-        else -> stringResource(Res.string.home_bingo_diagonal)
+        celebration.isFullCard -> stringResource(Res.string.bingo_all)
+        line == null -> stringResource(Res.string.bingo_lines, celebration.lines.size)
+        line.isRow() -> stringResource(Res.string.bingo_row, line.first() / SIZE + 1)
+        line.isColumn() -> stringResource(Res.string.bingo_column, line.first() + 1)
+        else -> stringResource(Res.string.bingo_diagonal)
     }
 }
 
-private fun List<Int>.isRow(): Boolean = map { it / BingoLine.SIZE }.distinct().size == 1
+private fun List<Int>.isRow(): Boolean = map { it / SIZE }.distinct().size == 1
 
-private fun List<Int>.isColumn(): Boolean = map { it % BingoLine.SIZE }.distinct().size == 1
+private fun List<Int>.isColumn(): Boolean = map { it % SIZE }.distinct().size == 1
 
 /** Burst from behind the title, slow down, and fall while they fade. Distances are in screen widths. */
 private class ConfettiPiece(random: Random, val colorIndex: Int) {

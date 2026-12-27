@@ -3,14 +3,15 @@ package com.rmakiyama.wishline.feature.pool
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.rmakiyama.wishline.core.ui.component.WishAction
+import com.rmakiyama.wishline.domain.Bingo
 import com.rmakiyama.wishline.domain.BingoCard
-import com.rmakiyama.wishline.domain.BingoCardId
 import com.rmakiyama.wishline.domain.PooledWish
+import com.rmakiyama.wishline.domain.WishId
 import com.rmakiyama.wishline.domain.WishStatus
 import com.rmakiyama.wishline.usecase.AddWishUseCase
 import com.rmakiyama.wishline.usecase.ChangeWishTitleUseCase
 import com.rmakiyama.wishline.usecase.DeleteWishUseCase
-import com.rmakiyama.wishline.usecase.GetClosedBingoCardsStreamUseCase
+import com.rmakiyama.wishline.usecase.GetOpenBingoCardsStreamUseCase
 import com.rmakiyama.wishline.usecase.GetPooledWishesStreamUseCase
 import com.rmakiyama.wishline.usecase.MarkWishDoneUseCase
 import com.rmakiyama.wishline.usecase.MarkWishSomedayUseCase
@@ -23,16 +24,16 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlin.time.Clock
 
 @ContributesIntoMap(AppScope::class)
 @ViewModelKey
 @Inject
 class PoolViewModel(
     private val getPooledWishesStream: GetPooledWishesStreamUseCase,
-    private val getClosedBingoCardsStream: GetClosedBingoCardsStreamUseCase,
+    private val getOpenBingoCardsStream: GetOpenBingoCardsStreamUseCase,
     private val addWishUseCase: AddWishUseCase,
     private val changeWishTitleUseCase: ChangeWishTitleUseCase,
     private val markWishDoneUseCase: MarkWishDoneUseCase,
@@ -136,7 +137,7 @@ class PoolViewModel(
         val id = sheet.pooled.wish.id
         write {
             when (action) {
-                WishAction.Achieve -> markWishDoneUseCase(id)?.let { showClosedCard(it) }
+                WishAction.Achieve -> achieve(id)
                 WishAction.UndoAchieve -> restoreWishUseCase(id)
                 WishAction.Someday -> markWishSomedayUseCase(id)
                 WishAction.Restore -> restoreWishUseCase(id)
@@ -145,9 +146,21 @@ class PoolViewModel(
         }
     }
 
-    private suspend fun showClosedCard(id: BingoCardId) {
-        val card = getClosedBingoCardsStream().mapNotNull { cards -> cards.firstOrNull { it.id == id } }.first()
-        _uiState.update { it.copy(closedCard = card) }
+    /** Looks for the card before the wish is stored as done: the last slot closes it, taking it off the open ones. */
+    private suspend fun achieve(id: WishId) {
+        val card = getOpenBingoCardsStream().first().firstOrNull { card -> card.slots.any { it.wish.id == id } }
+        val bingo = card?.bingoOn(id, Clock.System.now())
+        val closedId = markWishDoneUseCase(id)
+        if (bingo == null) return
+        _uiState.update {
+            // Taking over from a closed card would leave that one without its close.
+            if (it.cardInFront != null) return@update it
+            it.copy(bingo = bingo, closedCard = bingo.card.takeIf { card -> card.id == closedId })
+        }
+    }
+
+    fun onBingoDismissed() {
+        _uiState.update { it.copy(bingo = null) }
     }
 
     fun onClosedCardShown() {
@@ -171,9 +184,14 @@ data class PoolUiState(
     val isLoaded: Boolean = false,
     val wishSheet: WishSheetState? = null,
     val addSheet: AddSheetState? = null,
-    /** Set when a wish marked done here was the last one on its card, so that the card can be shown closed. */
+    /** Set while the lines a wish done here just completed are being celebrated. */
+    val bingo: Bingo? = null,
+    /** Set when a wish done here was the last one on its card, so that the card can be shown closing. */
     val closedCard: BingoCard? = null,
 ) {
+    /** The card an effect plays on, over the list. A closed one is celebrated before it closes. */
+    val cardInFront: BingoCard? get() = bingo?.card ?: closedCard
+
     /** Newest wish first, except that the done ones run by when they were done. */
     val visibleWishes: List<PooledWish> = when (filter) {
         PoolFilter.All -> wishes

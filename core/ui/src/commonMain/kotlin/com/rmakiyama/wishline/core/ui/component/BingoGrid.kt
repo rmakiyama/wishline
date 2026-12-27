@@ -55,7 +55,7 @@ import com.rmakiyama.wishline.designsystem.theme.WlTheme
 import org.jetbrains.compose.resources.stringResource
 import kotlin.time.Instant
 
-private const val SIZE = 5
+internal const val SIZE = 5
 
 @Immutable
 sealed interface BingoCellState {

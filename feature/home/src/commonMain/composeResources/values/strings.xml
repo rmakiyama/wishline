@@ -17,12 +17,6 @@
     <string name="home_close_body">未達 %1$d件 は次のカードへ戻ります。叶えたこととまたいつかはこのまま残ります。クローズした後は取り消せません。</string>
     <string name="home_close_body_none">叶えたこととまたいつかはこのまま残ります。クローズした後は取り消せません。</string>
     <string name="home_close_confirm">クローズする</string>
-    <string name="home_bingo_row">%1$d行目がそろった！</string>
-    <string name="home_bingo_column">%1$d列目がそろった！</string>
-    <string name="home_bingo_diagonal">ななめがそろった！</string>
-    <string name="home_bingo_lines">%1$dラインそろった！</string>
-    <string name="home_bingo_all">ぜんぶ叶えた！</string>
-    <string name="home_bingo_dismiss">閉じる</string>
     <string name="home_cancel">キャンセル</string>
     <string name="selection_title">%1$d個を選ぶ</string>
     <string name="selection_close">閉じる</string>

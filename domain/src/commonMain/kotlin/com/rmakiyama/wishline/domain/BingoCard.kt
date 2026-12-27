@@ -31,6 +31,12 @@ data class BingoCard(
         },
     )
 
+    /** What [marking] the wish [id] completes. Null when it completes no line. */
+    fun bingoOn(id: WishId, at: Instant): Bingo? {
+        val marked = marking(id, at)
+        return if (completedLines().containsAll(marked.completedLines())) null else Bingo(before = this, card = marked)
+    }
+
     /** What a close hands back to the next card. Done and someday wishes stay here. */
     fun wishesReturningOnClose(): List<Wish> = slots.map { it.wish }.filter { it.status is WishStatus.Planned }
 

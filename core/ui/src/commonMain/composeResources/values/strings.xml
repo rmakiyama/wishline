@@ -13,6 +13,13 @@
     <string name="card_label_save">保存</string>
     <string name="card_label_cancel">キャンセル</string>
 
+    <string name="bingo_row">%1$d行目がそろった！</string>
+    <string name="bingo_column">%1$d列目がそろった！</string>
+    <string name="bingo_diagonal">ななめがそろった！</string>
+    <string name="bingo_lines">%1$dラインそろった！</string>
+    <string name="bingo_all">ぜんぶ叶えた！</string>
+    <string name="bingo_dismiss">閉じる</string>
+
     <string name="wish_sheet_place_next_card">次のカード</string>
     <string name="wish_sheet_place_card">カード #%1$d</string>
     <string name="wish_sheet_status_planned">未達</string>
